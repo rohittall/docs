@@ -1,0 +1,58 @@
+---
+title: "Install and Configure the Sapien TypeScript SDK Package"
+sidebarTitle: "Installation"
+description: "Add @primitivelabs/sapien to your Node.js project, configure the GitHub Packages registry, and make your first authenticated API call."
+---
+
+The Sapien TypeScript SDK (`@primitivelabs/sapien`) is published to **GitHub Packages** rather than the public npm registry. Before installing, you need to tell your package manager where to find the `@primitivelabs` scope. Once that one-time setup is done, you install the package the same way you would any other dependency.
+
+The SDK requires **Node.js ≥ 22.15.0** and ships with full TypeScript type definitions — no separate `@types` package needed.
+
+## Configure the registry
+
+Create or update `.npmrc` in your project root (or in your home directory for global configuration) to point the `@primitivelabs` scope at GitHub Packages:
+
+```ini .npmrc
+@primitivelabs:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
+
+The `GITHUB_TOKEN` environment variable must contain a GitHub personal access token (classic or fine-grained) with at least `read:packages` scope. In CI environments such as GitHub Actions, `secrets.GITHUB_TOKEN` already has this permission.
+
+## Install the package
+
+<CodeGroup>
+
+```bash npm
+npm install @primitivelabs/sapien
+```
+
+```bash yarn
+yarn add @primitivelabs/sapien
+```
+
+```bash pnpm
+pnpm add @primitivelabs/sapien
+```
+
+</CodeGroup>
+
+## Import the client
+
+```typescript
+import { PrimitivelabsApiClient } from '@primitivelabs/sapien';
+```
+
+All public types, response shapes, and error classes are also available from the same top-level import:
+
+```typescript
+import {
+  PrimitivelabsApiClient,
+  PrimitivelabsApiError,
+  PrimitivelabsApiTimeoutError,
+} from '@primitivelabs/sapien';
+```
+
+## TypeScript support
+
+The package exports a `./dist/index.d.ts` declaration file aligned with the compiled JavaScript. You do not need to configure `skipLibCheck` or install any extra type packages. The SDK targets modern ESM (`"type": "module"`) so make sure your `tsconfig.json` has `"moduleResolution": "bundler"` or `"node16"`/`"nodenext"` when consuming it in a TypeScript project.

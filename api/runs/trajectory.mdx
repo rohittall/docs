@@ -1,0 +1,101 @@
+---
+title: "GET /runs/{id}/trajectory — Get the Per-Step Trace"
+sidebarTitle: "Run Trajectory"
+description: "Retrieve the full ordered per-step trace for a completed run, including persona reasoning, browser actions taken, and observations at each step."
+---
+
+The `GET /runs/{id}/trajectory` endpoint returns the full ordered per-step trace for a completed run. Each `AgentStep` in the response captures what the persona was thinking, what browser action it decided to take, and what it observed on the page afterwards — giving you a step-by-step replay of the entire session. This data is the foundation for understanding exactly why a persona succeeded or failed at any point in the flow, and it underpins the friction points and recommendations surfaced in the analytics payload.
+
+The trajectory is only available for completed runs. Attempting to fetch it while a run is still in progress or if the run does not exist returns `404`.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs/{id}/trajectory
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run whose trajectory you want to retrieve.
+</ParamField>
+
+## Response
+
+<ResponseField name="steps" type="object[]" required>
+  Ordered array of step records, one per step the persona took. Steps are returned in ascending execution order (step 1 first). Each step is a JSON object. Common fields across steps include:
+
+  - **Persona reasoning** — the internal thought the persona had before acting (e.g. what it perceived on the page, what it decided to do).
+  - **Action** — the browser action executed (click, type, scroll, navigate, etc.), including the target element or selector.
+  - **Observation** — what the persona observed after the action (page change, error, no-op, etc.).
+  - **Step number** — monotonically increasing integer identifying the step.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | The run does not exist, belongs to another user, or is not yet complete. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/runs/run_01HX4ABCDEF/trajectory \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const { steps } =
+  await client.runs.fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun(
+    { id: "run_01HX4ABCDEF" }
+  );
+
+for (const step of steps) {
+  console.log(`Step ${step.stepNumber}:`, step.action, "→", step.observation);
+}
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+{
+  "steps": [
+    {
+      "stepNumber": 1,
+      "reasoning": "I need to find running shoes. I can see a navigation bar with a 'Shop' link — I'll start there.",
+      "action": {
+        "type": "click",
+        "target": "a[href='/shop']",
+        "description": "Clicked 'Shop' in the main navigation"
+      },
+      "observation": "Page navigated to /shop with a grid of product categories visible."
+    },
+    {
+      "stepNumber": 2,
+      "reasoning": "I can see 'Running' as a category. That's what I need. I'll click it.",
+      "action": {
+        "type": "click",
+        "target": "a[href='/shop/running']",
+        "description": "Clicked 'Running' category tile"
+      },
+      "observation": "Product listing page loaded with 48 running shoe results."
+    }
+  ]
+}
+```

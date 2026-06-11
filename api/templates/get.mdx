@@ -1,0 +1,151 @@
+---
+title: "GET /templates/{id} — Get a Persona Template by ID"
+sidebarTitle: "Get Template"
+description: "Retrieve a single curated persona template by its ID, including all trait sliders, demographic profile, and a full behavioral summary."
+---
+
+The `GET /templates/{id}` endpoint returns a single curated persona template by its unique ID. Use this when you already know the template you want to work with — for example, after presenting a template picker that lists IDs from [GET /templates](/api/templates/list) — and you need the complete `PersonaTemplate` object without fetching the entire catalog. Templates are static, read-only data curated by Primitive Labs; they do not change between requests.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/templates/{id}
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The unique ID of the persona template to retrieve (e.g. `tmpl_cautious_researcher`).
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string" required>
+  Unique identifier for this template.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Display name of the template (e.g. `"Cautious Researcher"`).
+</ResponseField>
+
+<ResponseField name="initials" type="string" required>
+  Short initials string for UI avatar rendering. Never persisted to a derived persona.
+</ResponseField>
+
+<ResponseField name="description" type="string" required>
+  Short characterization of the persona archetype, typically one to two sentences.
+</ResponseField>
+
+<ResponseField name="age" type="number" required>
+  Demographic age of the persona archetype.
+</ResponseField>
+
+<ResponseField name="location" type="string" required>
+  Demographic location (e.g. `"Chicago, IL"`).
+</ResponseField>
+
+<ResponseField name="traits" type="PersonaTraits" required>
+  0–100 behavioral trait sliders defining the persona's cognitive and decision-making profile. All fields are optional within the object; present fields range from `0` (lowest intensity) to `100` (highest intensity):
+
+  | Field | Description |
+  |-------|-------------|
+  | `thinkingStyle` | Analytical vs. intuitive processing (0 = intuitive, 100 = analytical). |
+  | `attentionSpan` | Depth of engagement before disengagement (0 = very short, 100 = sustained). |
+  | `infoProcessing` | Preference for information density. |
+  | `choiceOverload` | Sensitivity to too many options. |
+  | `techFluency` | Comfort with digital interfaces (0 = novice, 100 = expert). |
+  | `visualVsText` | Preference for visual vs. textual information. |
+  | `needForCognition` | Enjoyment of effortful thinking. |
+  | `domainExpertise` | Expertise in the product's subject matter. |
+  | `decisionSpeed` | How quickly the persona commits to an action. |
+  | `riskTolerance` | Willingness to take uncertain actions. |
+  | `priceSensitivity` | Sensitivity to price and perceived value. |
+  | `socialProof` | Responsiveness to reviews, ratings, and social signals. |
+  | `brandLoyalty` | Attachment to known brands. |
+  | `lossAversion` | Sensitivity to potential losses vs. equivalent gains. |
+  | `regulatoryFocus` | Prevention-focused (risk-avoidant) vs. promotion-focused (opportunity-seeking). |
+  | `decisionConfidence` | Certainty in decisions once made. |
+  | `emotionalState` | Baseline emotional valence (0 = calm, 100 = anxious/frustrated). |
+  | `taskMotivation` | Commitment to completing the goal (0 = browsing, 100 = highly motivated). |
+  | `timePressure` | Perceived time urgency (0 = leisurely, 100 = rushed). |
+  | `accessibilityNeeds` | Accessibility need intensity (0 = none, 100 = significant). |
+</ResponseField>
+
+<ResponseField name="behavioralSummary" type="string" required>
+  Narrative paragraph describing how this persona typically behaves when navigating digital products, including their information-processing style, decision tendencies, and common friction triggers.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | No template with the given ID exists. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/templates/tmpl_cautious_researcher \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const template = await client.templates.fetchOneTemplateById({
+  id: "tmpl_cautious_researcher",
+});
+
+console.log(template.name);
+console.log(template.behavioralSummary);
+console.log("Tech fluency:", template.traits.techFluency);
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+{
+  "id": "tmpl_cautious_researcher",
+  "name": "Cautious Researcher",
+  "initials": "CR",
+  "description": "A methodical, detail-oriented persona who reads everything before acting and hesitates at unclear CTAs.",
+  "age": 42,
+  "location": "Chicago, IL",
+  "traits": {
+    "thinkingStyle": 80,
+    "attentionSpan": 90,
+    "infoProcessing": 85,
+    "choiceOverload": 65,
+    "techFluency": 55,
+    "visualVsText": 30,
+    "needForCognition": 80,
+    "domainExpertise": 45,
+    "decisionSpeed": 25,
+    "riskTolerance": 20,
+    "priceSensitivity": 70,
+    "socialProof": 60,
+    "brandLoyalty": 50,
+    "lossAversion": 75,
+    "regulatoryFocus": 70,
+    "decisionConfidence": 40,
+    "emotionalState": 20,
+    "taskMotivation": 75,
+    "timePressure": 15,
+    "accessibilityNeeds": 10
+  },
+  "behavioralSummary": "This persona reads all available information before committing to any action. They are skeptical of unfamiliar interfaces and will abandon flows if they feel uncertain about data security or the next step. They respond well to clear progress indicators, explicit confirmation messaging, and detailed product descriptions. Friction at form inputs or unclear CTAs disproportionately impacts their completion rate."
+}
+```

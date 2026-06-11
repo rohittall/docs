@@ -1,0 +1,70 @@
+---
+title: "Sapien: Simulate Real User Behavior on Your Website"
+sidebarTitle: "Introduction"
+description: "Sapien compiles plain-language persona descriptions into behavioral models, then drives real browser sessions that mirror how users navigate your site."
+---
+
+Sapien is a behavior engine built by Primitive Labs. You describe a person — their background, habits, anxieties, and expertise — in plain English, and Sapien compiles that description into a psychologically grounded behavioral model. That model then drives a real browser session, navigating your website the way that person actually would: hesitating at confusing copy, abandoning flows that feel risky, and succeeding or failing based on their specific trait profile. The result is a full simulation record — trajectory steps with per-action reasoning, session video, HAR archive, and synthesized analytics — that tells you not just what happened, but why the persona made each decision along the way.
+
+## The "compile, don't configure" principle
+
+Most user-testing tools ask you to configure behavior through dropdowns and sliders. Sapien inverts that model. You write a short description of a person — demographics, behavioral observations, situational context — in the same language you'd use to brief a researcher. Sapien's compiler parses that description and produces a **trait vector**: a set of twenty psychologically grounded dimensions (thinking style, tech fluency, risk tolerance, price sensitivity, and more) with confidence scores for each. You review the compiled draft, optionally preview how the persona would behave in a given scenario, adjust via free-text nudges, and then save the draft into a runnable persona.
+
+The compiler resolves ambiguity automatically. You don't need to know which trait axes are relevant — Sapien infers them from your description. If you say "she comparison-shops obsessively before every purchase," the compiler raises `priceSensitivity` and `needForCognition`, lowers `decisionSpeed`, and notes the confidence it has in each inference.
+
+## Key capabilities
+
+<CardGroup cols={2}>
+  <Card title="Persona Authoring" icon="user-pen">
+    Compile free-text descriptions, behavioral axis specs, or clones of curated seed personas into draft personas. Preview predicted behavior before committing. Refine with natural-language nudges, or fan a persona into a cohort of variants by perturbing selected traits.
+  </Card>
+  <Card title="Browser Simulations" icon="display">
+    Start a run against any `http` or `https` URL with a plain-English goal. Sapien drives a full browser session — desktop, mobile, or tablet viewport — using the compiled trait profile to make every navigation decision, click, form fill, and abandonment choice.
+  </Card>
+  <Card title="Trajectory Capture" icon="route">
+    Every run produces a per-step trajectory: the page state the persona observed, the reasoning it applied (grounded in its trait vector), and the action it took. Trajectories let you audit every decision the simulation made.
+  </Card>
+  <Card title="Artifacts & Analytics" icon="chart-bar">
+    Completed runs expose session video (WebM or MP4), HAR archive, per-step screenshots, annotated screenshots, DOM snapshots, and accessibility trees — all via 1-hour presigned URLs. A synthesized analytics payload distills the session into a structured behavioral report.
+  </Card>
+</CardGroup>
+
+## The persona authoring lifecycle
+
+Every persona moves through four states before it can drive a run. Understanding the lifecycle helps you avoid the most common pitfall — trying to start a run with a draft ID.
+
+```
+create draft  →  (optional) preview  →  save  →  run
+```
+
+1. **Create draft** — call `client.personas.createAPersona()` with a compile source. Sapien compiles your source and returns a `CompiledDraft`. The draft has an ID prefixed `persona_draft_*` and expires after a TTL if you never save it.
+2. **Preview** *(optional)* — call `client.personas.previewAPersona()` with the draft ID and a `mode` of `"behavior"` or `"readiness"`. This is a read-only, no-run prediction of how the persona would behave in a given scenario.
+3. **Save** — call `client.personas.saveAPersonaDraft()` with the draft ID. Sapien promotes the draft into a saved persona with an ID prefixed `persona_*`. Only saved personas are runnable.
+4. **Run** — call `client.runs.startANewPersonaRun()` with the saved persona ID, a starting URL, and a plain-English goal.
+
+## Persona types
+
+| Type | ID prefix | Runnable | Description |
+|------|-----------|----------|-------------|
+| **Draft** | `persona_draft_*` | No | Compiled but not yet saved. Expires after TTL. |
+| **Saved** | `persona_*` | Yes | Promoted from a draft; versioned and persistent. |
+| **Seed** | `persona_seed_*` | No | Curated library entries from Primitive Labs. Use as cloning starting points, not directly in runs. |
+
+Seeds are the fastest way to start — browse the library with `client.personas.listTheCallersPersonas({ kind: "seed" })` and clone any entry into a draft using `{ kind: "clone", personaId }` as your compile source.
+
+## Where to go next
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Install the SDK, compile your first persona, and run a browser simulation in five minutes.
+  </Card>
+  <Card title="Concepts: Personas" icon="user" href="/concepts/personas">
+    Deep dive into compile sources, trait vectors, confidence scores, variants, and the save lifecycle.
+  </Card>
+  <Card title="Concepts: Runs" icon="play" href="/concepts/runs">
+    Learn how runs execute, what device viewports are available, and how to interpret trajectories.
+  </Card>
+  <Card title="API Overview" icon="code" href="/api/overview">
+    Browse the full REST reference for every endpoint, request shape, and response type.
+  </Card>
+</CardGroup>

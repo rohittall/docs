@@ -1,0 +1,181 @@
+---
+title: "POST /personas/{id}/update — Refine a Persona Draft"
+sidebarTitle: "Update Persona"
+description: "Refine any saved or draft persona with a free-text nudge. Returns the updated artifact and a per-trait diff showing exactly what changed."
+---
+
+The update endpoint lets you iterate on a persona by sending a free-text `nudge` that describes how the persona should change. The behavior varies depending on the ID you pass: a draft (`persona_draft_*`) is refined **in place** — its ID is preserved and no new row is created; a saved persona (`persona_*`) receives a **new immutable version** appended to its version history, leaving all prior versions intact. Seed personas (`persona_seed_*`) are rejected — clone the seed into a draft first via [`POST /personas`](/api/personas/create) with `kind: "clone"`, then update the draft.
+
+Every response includes a `diff` array that shows exactly which traits changed, by how much, and the engine's reasoning — making it easy to audit iterative refinements.
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/personas/{id}/update
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The persona to refine. Accepts:
+  - `persona_draft_*` — refined in place; ID is unchanged
+  - `persona_*` — a new version is appended; prior versions are preserved
+  - `persona_seed_*` — **rejected** with `400`
+</ParamField>
+
+## Request body
+
+<ParamField body="nudge" type="string" required>
+  A free-text description of the desired change. Be specific about the trait or behavior you want to shift. Examples:
+  - `"Make her more skeptical of social proof and slower to decide"`
+  - `"He should be significantly more tech-fluent — early adopter, not a late majority user"`
+  - `"Increase price sensitivity moderately, reduce brand loyalty"`
+</ParamField>
+
+## Response
+
+Returns an `UpdatePersonaResponse`, which is a discriminated union on `kind`.
+
+<ResponseField name="kind" type='"draft" | "saved"' required>
+  Indicates which variant of the response was returned.
+</ResponseField>
+
+<Expandable title="kind: draft — UpdatePersonaDraftResult">
+  <ResponseField name="draft" type="DraftPersonaListEntry" required>
+    The full updated draft record, including the revised `profile`, `traits`, `previews`, `groundedness`, and `source`.
+  </ResponseField>
+  <ResponseField name="diff" type="TraitDiffEntry[]" required>
+    Per-trait diff showing what changed.
+    <Expandable title="TraitDiffEntry fields">
+      <ResponseField name="trait" type="string">The trait name that changed (e.g. `"priceSensitivity"`).</ResponseField>
+      <ResponseField name="before" type="number">Score before the nudge (0–100).</ResponseField>
+      <ResponseField name="after" type="number">Score after the nudge (0–100).</ResponseField>
+      <ResponseField name="delta" type="number">Signed change (`after - before`).</ResponseField>
+      <ResponseField name="reason" type="string">Engine's natural-language explanation of why this trait changed.</ResponseField>
+      <ResponseField name="confidence" type='"high" | "moderate" | "low"'>Confidence level of the change.</ResponseField>
+    </Expandable>
+  </ResponseField>
+</Expandable>
+
+<Expandable title="kind: saved — UpdatePersonaSavedResult">
+  <ResponseField name="persona" type="Persona" required>
+    The full saved persona record with the new version as `currentVersion`.
+  </ResponseField>
+  <ResponseField name="diff" type="TraitDiffEntry[]" required>
+    Per-trait diff showing what changed between the previous version and the new one.
+  </ResponseField>
+</Expandable>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | The `nudge` is missing or empty, or the ID belongs to a seed persona. |
+| `404 Not Found` | No persona with the given ID exists, or it is not accessible to your token. |
+| `409 Conflict` | A concurrent update is already in progress for this persona. |
+| `410 Gone` | The draft has expired and can no longer be updated. Create a new draft. |
+| `422 Unprocessable Entity` | The nudge was understood but could not produce a valid update (e.g. contradicts immutable constraints). |
+
+## Examples
+
+<CodeGroup>
+```bash curl — update a draft
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/update \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nudge": "Make her more skeptical of social proof and slower to decide"
+  }'
+```
+
+```bash curl — update a saved persona (adds new version)
+curl https://api.sapien.dev/personas/persona_01j9zxample/update \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nudge": "Increase tech fluency significantly — she just started a new role at a software company"
+  }'
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// Refine a draft in place
+const result = await client.personas.updateAPersona({
+  id: "persona_draft_01j9zxample",
+  nudge: "Make her more skeptical of social proof and slower to decide",
+});
+
+if (result.kind === "draft") {
+  console.log("Updated draft:", result.draft.profile.name);
+  for (const entry of result.diff) {
+    console.log(`${entry.trait}: ${entry.before} → ${entry.after} (${entry.reason})`);
+  }
+}
+
+// Append a new version to a saved persona
+const savedResult = await client.personas.updateAPersona({
+  id: "persona_01j9zxample",
+  nudge: "Increase tech fluency significantly — she just started a new role at a software company",
+});
+
+if (savedResult.kind === "saved") {
+  const newVersion = savedResult.persona.currentVersion;
+  console.log(`Now at version ${newVersion.versionNumber}`);
+}
+```
+</CodeGroup>
+
+### Example response (draft)
+
+```json
+{
+  "kind": "draft",
+  "draft": {
+    "id": "persona_draft_01j9zxample",
+    "profile": {
+      "name": "Maya Chen",
+      "age": 28,
+      "location": "Denver, CO",
+      "narrative": "A cautious first-time homebuyer who distrusts bandwagon effects and takes her time.",
+      "lifeStage": "early adulthood",
+      "occupation": "Marketing Coordinator",
+      "locale": "en-US",
+      "timezoneId": "America/Denver"
+    },
+    "traits": {
+      "priceSensitivity": 85,
+      "riskTolerance": 22,
+      "socialProof": 18,
+      "decisionSpeed": 20
+    },
+    "accessibilityNeeds": 10,
+    "groundedness": 0.85,
+    "previews": [],
+    "source": { "kind": "text", "text": "..." },
+    "kind": "draft"
+  },
+  "diff": [
+    {
+      "trait": "socialProof",
+      "before": 45,
+      "after": 18,
+      "delta": -27,
+      "reason": "Nudge explicitly requested skepticism of social proof; reduced substantially.",
+      "confidence": "high"
+    },
+    {
+      "trait": "decisionSpeed",
+      "before": 28,
+      "after": 20,
+      "delta": -8,
+      "reason": "Slower decision-making requested; modestly reduced.",
+      "confidence": "moderate"
+    }
+  ]
+}
+```

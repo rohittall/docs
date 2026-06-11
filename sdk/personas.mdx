@@ -1,0 +1,314 @@
+---
+title: "SDK Reference: Persona Management Methods and Types"
+sidebarTitle: "Personas"
+description: "Create, save, update, preview, and list Sapien personas using the client.personas namespace — full method signatures and examples."
+---
+
+Personas are the behavioral profiles that drive Sapien runs. The `client.personas` namespace covers the full persona lifecycle: compiling a new persona from source material, promoting a draft to a saved (runnable) state, refining an existing persona with a free-text nudge, generating a cohort of variants, and fetching or listing personas you own.
+
+A key concept to keep in mind: `createAPersona` always produces a **draft** (`persona_draft_*` ID prefix), which is a non-runnable intermediate state. You must call `saveAPersonaDraft` to promote it into a saved persona (`persona_*` prefix) before you can use it as input to `client.runs.startANewPersonaRun`.
+
+---
+
+## `createAPersona`
+
+Compiles a `CompileSource` into a persona draft and returns the compiled result. The source can be a block of free text describing the user, a set of behavioral axes, or a clone of an existing seed persona.
+
+```typescript
+client.personas.createAPersona(
+  request: CreatePersonaInput,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<CompiledDraft>
+```
+
+### Parameters
+
+<ParamField body="source" type="CreatePersonaInputSource" required>
+  The compilation source. Three variants are supported:
+
+  - `{ kind: "text", text: string }` — describe the persona in plain English.
+  - `{ kind: "axes", axes: object }` — specify behavioral axes directly.
+  - `{ kind: "clone", personaId: string, modifications?: object }` — fork an existing seed persona. Discover available seeds with `listTheCallersPersonas({ kind: "seed" })`.
+</ParamField>
+
+### Returns `CompiledDraft`
+
+The draft persona with its generated ID (`persona_draft_*`). Review the compiled spec, then call `saveAPersonaDraft` with the returned ID to make it runnable.
+
+### Example
+
+```typescript
+// From free text
+const draft = await client.personas.createAPersona({
+  source: {
+    kind: "text",
+    text: "A cautious, price-sensitive millennial who compares multiple options before buying.",
+  },
+});
+
+// Clone a seed and pass modifications
+const clonedDraft = await client.personas.createAPersona({
+  source: {
+    kind: "clone",
+    personaId: "persona_seed_budget_shopper",
+    modifications: { riskTolerance: "low" },
+  },
+});
+
+console.log(draft.id); // "persona_draft_01HX..."
+```
+
+**Throws:** `BadRequestError` (400) for malformed source input.
+
+---
+
+## `saveAPersonaDraft`
+
+Promotes a draft persona into a saved, runnable persona. The operation is content-hash deduplicated: if an identical persona already exists for the caller, the existing record is returned rather than creating a duplicate.
+
+```typescript
+client.personas.saveAPersonaDraft(
+  request: SaveDraftBody,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<Persona>
+```
+
+### Parameters
+
+<ParamField body="id" type="string" required>
+  The ID of the draft persona to save. Must be a `persona_draft_*` ID returned from `createAPersona`.
+</ParamField>
+
+<ParamField body="nameOverride" type="string">
+  Optional display name for the saved persona. If omitted, the name compiled from the source is used.
+</ParamField>
+
+### Returns `Persona`
+
+The saved persona record with a `persona_*` ID, now ready for use in runs.
+
+### Example
+
+```typescript
+const persona = await client.personas.saveAPersonaDraft({
+  id: draft.id,
+  nameOverride: "Budget Millennial Shopper",
+});
+
+console.log(persona.id); // "persona_01HX..."
+```
+
+**Throws:** `BadRequestError` (400) if the ID is not a draft; `NotFoundError` (404) if the draft does not exist or belongs to another user; `ConflictError` (409) if the draft was already saved; `GoneError` (410) if the draft has expired.
+
+---
+
+## `updateAPersona`
+
+Refines an existing persona with a free-text nudge. How the update is applied depends on the type of persona you pass:
+
+- **Draft** (`persona_draft_*`): refined in place; the ID is preserved.
+- **Saved** (`persona_*`): a new immutable version is appended; the persona's version history grows.
+- **Seed** (`persona_seed_*`): rejected — clone it into a draft first.
+
+Returns the updated artifact plus a per-trait diff showing what changed.
+
+```typescript
+client.personas.updateAPersona(
+  request: UpdatePersonaBody,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<UpdatePersonaResponse>
+```
+
+### Parameters
+
+<ParamField body="id" type="string" required>
+  The ID of the persona to update. Accepts draft or saved persona IDs. Seed IDs are rejected.
+</ParamField>
+
+<ParamField body="nudge" type="string" required>
+  A plain-English instruction describing the refinement. For example: `"Make this persona more impulsive and less price-sensitive."`.
+</ParamField>
+
+### Returns `UpdatePersonaResponse`
+
+The updated persona artifact and a diff object describing per-trait changes.
+
+### Example
+
+```typescript
+const result = await client.personas.updateAPersona({
+  id: persona.id,
+  nudge: "Make this persona significantly more impulsive and reduce price sensitivity.",
+});
+
+console.log(result.diff); // per-trait change summary
+```
+
+**Throws:** `BadRequestError` (400), `NotFoundError` (404), `ConflictError` (409), `GoneError` (410), `UnprocessableEntityError` (422).
+
+---
+
+## `previewAPersona`
+
+Reads a persona (seed, draft, or saved) and returns a behavioral prediction or readiness report without starting a run and without writing any data.
+
+```typescript
+client.personas.previewAPersona(
+  request: PreviewPersonaBody,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<PreviewPersonaResponse>
+```
+
+### Parameters
+
+<ParamField body="id" type="string" required>
+  The ID of the persona to preview. Accepts seed, draft, or saved persona IDs.
+</ParamField>
+
+<ParamField body="mode" type='"behavior" | "readiness"' required>
+  The type of preview to generate:
+  - `"behavior"` — returns a prediction of how the persona would behave.
+  - `"readiness"` — returns a report on whether the persona is ready for runs.
+</ParamField>
+
+<ParamField body="scenario" type="string">
+  Optional scenario description to narrow `behavior` mode output to a specific context.
+</ParamField>
+
+### Returns `PreviewPersonaResponse`
+
+The behavioral prediction or readiness report.
+
+### Example
+
+```typescript
+const preview = await client.personas.previewAPersona({
+  id: persona.id,
+  mode: "behavior",
+  scenario: "Browsing a checkout page with three upsell offers",
+});
+```
+
+**Throws:** `BadRequestError` (400), `NotFoundError` (404).
+
+---
+
+## `createPersonaVariants`
+
+Fans a single persona out into `count` sibling drafts by perturbing the traits listed in `vary`. Traits listed in `pin` are held fixed (pin wins if a trait appears in both arrays). Each generated variant lands as a new draft that you can independently review and save.
+
+```typescript
+client.personas.createPersonaVariants(
+  request: CreateVariantsBody,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<CreateVariantsResponse>
+```
+
+### Parameters
+
+<ParamField body="id" type="string" required>
+  The ID of the source persona. Accepts seed, draft, or saved persona IDs.
+</ParamField>
+
+<ParamField body="vary" type="string[]" required>
+  Trait names to perturb. Available traits: `thinkingStyle`, `attentionSpan`, `infoProcessing`, `choiceOverload`, `techFluency`, `visualVsText`, `needForCognition`, `domainExpertise`, `decisionSpeed`, `riskTolerance`, `priceSensitivity`, `socialProof`, `brandLoyalty`, `lossAversion`, `regulatoryFocus`, `decisionConfidence`.
+</ParamField>
+
+<ParamField body="count" type="number" required>
+  The number of variant drafts to generate.
+</ParamField>
+
+<ParamField body="pin" type="string[]">
+  Trait names to hold fixed across all variants. Takes precedence over `vary` if there is overlap.
+</ParamField>
+
+### Returns `CreateVariantsResponse`
+
+The generated variant drafts, each with its own `persona_draft_*` ID.
+
+### Example
+
+```typescript
+const variants = await client.personas.createPersonaVariants({
+  id: persona.id,
+  vary: ["riskTolerance", "priceSensitivity", "decisionSpeed"],
+  count: 5,
+  pin: ["techFluency"], // hold tech fluency constant across all variants
+});
+```
+
+**Throws:** `BadRequestError` (400), `NotFoundError` (404), `GoneError` (410), `UnprocessableEntityError` (422).
+
+---
+
+## `listTheCallersPersonas`
+
+Lists personas the caller can discover. The `kind` filter controls which category is returned.
+
+```typescript
+client.personas.listTheCallersPersonas(
+  request?: GetPersonasRequest,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<ListPersonasResponse>
+```
+
+### Parameters
+
+<ParamField query="kind" type='"saved" | "seed" | "draft" | "all"' default='"saved"'>
+  Which personas to return:
+  - `"saved"` — the caller's own saved, runnable personas.
+  - `"seed"` — the immutable CSI seed library (citable starting points, not directly runnable).
+  - `"draft"` — the caller's active, unsaved drafts.
+  - `"all"` — merges all three categories.
+</ParamField>
+
+### Returns `ListPersonasResponse`
+
+A list of persona entries, each carrying a `kind` discriminator.
+
+### Example
+
+```typescript
+// List saved personas (default)
+const { personas } = await client.personas.listTheCallersPersonas();
+
+// Browse the seed library to find a clone source
+const { personas: seeds } = await client.personas.listTheCallersPersonas({
+  kind: "seed",
+});
+```
+
+---
+
+## `fetchOnePersonaById`
+
+Retrieves a single persona by its ID. Returns 404 when the persona does not exist or belongs to another user (no existence leak).
+
+```typescript
+client.personas.fetchOnePersonaById(
+  request: GetPersonasIdRequest,
+  requestOptions?: PersonasClient.RequestOptions,
+): HttpResponsePromise<Persona>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the persona to fetch. Accepts seed, draft, or saved persona IDs.
+</ParamField>
+
+### Returns `Persona`
+
+The persona record.
+
+### Example
+
+```typescript
+const persona = await client.personas.fetchOnePersonaById({
+  id: "persona_01HX...",
+});
+
+console.log(persona.kind); // "saved" | "seed" | "draft"
+```
+
+**Throws:** `NotFoundError` (404).

@@ -1,0 +1,147 @@
+---
+title: "POST /personas/{id}/save — Promote a Persona Draft"
+sidebarTitle: "Save Persona"
+description: "Promote a reviewed persona draft into a saved, runnable persona. Content-hash deduplication prevents duplicate personas from being created."
+---
+
+Once you have compiled and optionally refined a draft, call this endpoint to promote it into a saved persona. A saved persona is fully runnable — you can pass its ID to the Runs API to start a simulation. The save operation is irreversible: the draft is consumed and a new permanent record is created. You can still refine a saved persona via [`POST /personas/{id}/update`](/api/personas/update), which appends new versions rather than overwriting.
+
+The endpoint is **content-hash deduplicated**: if the compiled spec of the draft is identical to a persona you have already saved, the API returns the existing persona with `200 OK` instead of creating a duplicate. This means you can safely retry a save without worrying about ending up with redundant records.
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/personas/{id}/save
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The draft identifier to promote. Must be prefixed `persona_draft_*`. Passing any other ID kind returns `400`.
+</ParamField>
+
+## Request body
+
+The request body is optional. If you do not need to override the generated name, you can send an empty body or omit it entirely.
+
+<ParamField body="nameOverride" type="string">
+  An optional custom name to assign to the saved persona. If omitted, the name generated during compilation is used.
+</ParamField>
+
+## Response
+
+Returns a `Persona` object. The HTTP status code tells you whether a new persona was created or an existing one was returned:
+
+| Status | Meaning |
+|--------|---------|
+| `201 Created` | A new saved persona was created from the draft. |
+| `200 OK` | The draft's content hash matched an existing persona you already own. No duplicate was created — the existing persona is returned. |
+
+<ResponseField name="id" type="string" required>
+  The permanent persona identifier, prefixed `persona_`. Use this ID in the Runs API.
+</ResponseField>
+<ResponseField name="userId" type="string" required>
+  ID of the user who owns this persona.
+</ResponseField>
+<ResponseField name="name" type="string" required>
+  The persona's name — either the generated name or your `nameOverride`.
+</ResponseField>
+<ResponseField name="currentVersion" type="PersonaVersion" required>
+  Version 1 of the persona, containing the full compiled `profile` and `traits`.
+</ResponseField>
+<ResponseField name="createdAt" type="string" required>
+  ISO 8601 creation timestamp.
+</ResponseField>
+<ResponseField name="updatedAt" type="string" required>
+  ISO 8601 last-update timestamp.
+</ResponseField>
+<ResponseField name="archivedAt" type="string | null" required>
+  `null` for a freshly saved persona.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | The `id` is not a draft ID (e.g. you passed a saved persona or seed ID). |
+| `404 Not Found` | The draft does not exist or is not owned by your token. |
+| `409 Conflict` | The draft has already been saved previously. |
+| `410 Gone` | The draft has expired. Create a new draft and save it before the TTL elapses. |
+
+## Examples
+
+<CodeGroup>
+```bash curl — save with generated name
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/save \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+```bash curl — save with custom name
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/save \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nameOverride": "Cautious Millennial Shopper"
+  }'
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// Compile a draft
+const draft = await client.personas.createAPersona({
+  source: {
+    kind: "text",
+    text: "A price-conscious 31-year-old in Austin who researches extensively before buying.",
+  },
+});
+
+// Save it with a custom name
+const persona = await client.personas.saveAPersonaDraft({
+  id: draft.id,
+  nameOverride: "Cautious Millennial Shopper",
+});
+
+console.log("Saved persona ID:", persona.id);
+console.log("Ready to run:", persona.currentVersion.versionNumber === 1);
+```
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "id": "persona_01j9znewsave",
+  "userId": "user_01j9zxample",
+  "name": "Cautious Millennial Shopper",
+  "currentVersion": {
+    "id": "pv_01j9znewsave",
+    "personaId": "persona_01j9znewsave",
+    "versionNumber": 1,
+    "profile": {
+      "age": 31,
+      "location": "Austin, TX",
+      "behavioralSummary": "Price-sensitive and research-driven before committing to a purchase.",
+      "locale": "en-US",
+      "timezoneId": "America/Chicago"
+    },
+    "traits": {
+      "priceSensitivity": 82,
+      "riskTolerance": 28,
+      "decisionSpeed": 35
+    },
+    "createdAt": "2024-11-01T12:00:00Z",
+    "createdBy": "user_01j9zxample",
+    "notes": null
+  },
+  "createdAt": "2024-11-01T12:00:00Z",
+  "updatedAt": "2024-11-01T12:00:00Z",
+  "archivedAt": null
+}
+```

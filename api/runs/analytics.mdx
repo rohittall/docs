@@ -1,0 +1,166 @@
+---
+title: "GET /runs/{id}/analytics — Get Run Behavioral Analytics"
+sidebarTitle: "Run Analytics"
+description: "Retrieve the complete synthesized analytics for a completed run: friction points, heuristic verdicts, behavioral patterns, and ranked recommendations."
+---
+
+The `GET /runs/{id}/analytics` endpoint returns the full synthesized analytics payload produced after a run completes. Where [GET /runs/\{id\}](/api/runs/get) exposes a curated `headline` (top three friction points, top three recommendations, primary friction), this endpoint surfaces the complete unabridged analysis: every friction point detected across the session, all heuristic verdicts, behavioral pattern observations, accessibility signal findings, deep-analysis findings, and the full ranked recommendation list. Use this endpoint to power detailed reports, custom dashboards, or downstream integrations that need the complete behavioral picture.
+
+Analytics are synthesized asynchronously after a run reaches a terminal state. If analysis is not yet complete, some fields within the response may be null or absent. Polling this endpoint immediately after a run completes may return a partial result; allow a short delay before expecting the full payload.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs/{id}/analytics
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run whose analytics you want to retrieve.
+</ParamField>
+
+## Response
+
+The response is the full `AnalysisResult` object (typed as `RunAnalyticsResponse` in the SDK). The top-level payload includes the following major sections:
+
+<ResponseField name="sessionSummary" type="string | null">
+  Plain-English narrative describing the overall session outcome, key moments, and the persona's experience arc from start to finish.
+</ResponseField>
+
+<ResponseField name="frictionPoints" type="FrictionPoint[]">
+  Complete list of friction points identified during the session. Each entry includes:
+
+  - `where` — page or UI area where the friction occurred.
+  - `description` — human-readable description of the friction.
+  - `severity` — `"high"`, `"medium"`, or `"low"`.
+  - `category` — one of `navigation`, `discoverability`, `comprehension`, `interaction`, `information-architecture`, `visual-hierarchy`, `form-friction`, `loading-trust`.
+  - `stepNumbers` — the step indices where this friction was observed.
+  - `screenshotUrl` — presigned URL to a screenshot at the point of friction (may be null).
+  - `impact` — optional additional impact context.
+</ResponseField>
+
+<ResponseField name="heuristicVerdicts" type="object[]">
+  Structured heuristic evaluations (e.g. Nielsen's heuristics or custom Sapien heuristics) applied to the session. Each verdict identifies which heuristic was evaluated, its pass/fail result, and supporting evidence from the trajectory.
+</ResponseField>
+
+<ResponseField name="behavioralPatterns" type="object[]">
+  Observed behavioral patterns exhibited by the persona during the session, such as repeated scroll-then-abandon, form field confusion, or trust hesitation signals.
+</ResponseField>
+
+<ResponseField name="accessibilityObservations" type="object[]">
+  Accessibility-specific findings surfaced during the run. Includes findings on keyboard navigability, label clarity, color contrast signals, tap target sizing, and focus management.
+</ResponseField>
+
+<ResponseField name="recommendations" type="Recommendation[]">
+  Full ranked list of actionable improvement recommendations. Each entry includes:
+
+  - `fix` — concise description of the change to make.
+  - `why` — explanation of why the change would improve the experience.
+  - `impact` — `"high"`, `"medium"`, or `"low"`.
+  - `stepNumbers` — step indices that informed this recommendation.
+</ResponseField>
+
+<ResponseField name="deepAnalysis" type="object | null">
+  Extended analysis payload for runs where deep analysis was performed. Null when deep analysis is unavailable or not yet complete.
+</ResponseField>
+
+<ResponseField name="layerAttributionAggregate" type="object | null">
+  Aggregate attribution of friction and success signals to UI layers (e.g. content, visual design, information architecture, interaction model). Useful for understanding which layer of the product is most responsible for the session outcome.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | The run does not exist or belongs to another user. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/runs/run_01HX4ABCDEF/analytics \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const analytics =
+  await client.runs.fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun({
+    id: "run_01HX4ABCDEF",
+  });
+
+console.log("Session summary:", analytics.sessionSummary);
+console.log("Friction points found:", analytics.frictionPoints?.length ?? 0);
+console.log("Top recommendation:", analytics.recommendations?.[0]?.fix);
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+{
+  "sessionSummary": "The persona successfully completed checkout in 14 steps, but encountered significant friction at the coupon code input and during size selection. Overall sentiment shifted from confident to mildly frustrated before recovering at payment confirmation.",
+  "frictionPoints": [
+    {
+      "where": "Checkout — coupon code field",
+      "description": "The coupon code input lacked a visible label, causing the persona to miss it on the first pass and scroll back up.",
+      "severity": "high",
+      "category": "form-friction",
+      "stepNumbers": [8, 9],
+      "screenshotUrl": "https://storage.example.com/screenshots/step8.png",
+      "impact": "Added 2 steps and increased hesitation before payment."
+    }
+  ],
+  "heuristicVerdicts": [
+    {
+      "heuristic": "Visibility of system status",
+      "result": "pass",
+      "evidence": "Cart badge updated immediately after add-to-cart action at step 5."
+    }
+  ],
+  "behavioralPatterns": [
+    {
+      "pattern": "scroll-then-abandon",
+      "occurrences": 1,
+      "stepNumbers": [11],
+      "description": "Persona scrolled to the bottom of the page and paused before re-engaging."
+    }
+  ],
+  "accessibilityObservations": [
+    {
+      "finding": "Coupon code input has no associated label element.",
+      "wcagCriterion": "1.3.1",
+      "severity": "high"
+    }
+  ],
+  "recommendations": [
+    {
+      "fix": "Add a visible label to the coupon code input with example format text.",
+      "why": "Unlabelled fields cause personas (and real users) to miss them or hesitate, adding steps and reducing conversion confidence.",
+      "impact": "high",
+      "stepNumbers": [8, 9]
+    }
+  ],
+  "deepAnalysis": null,
+  "layerAttributionAggregate": {
+    "informationArchitecture": 0.15,
+    "visualDesign": 0.10,
+    "interactionModel": 0.60,
+    "content": 0.15
+  }
+}
+```

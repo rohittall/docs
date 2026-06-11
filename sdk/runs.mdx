@@ -1,0 +1,357 @@
+---
+title: "Sapien SDK: Persona Run Lifecycle Methods and Results"
+sidebarTitle: "Runs"
+description: "Start persona runs, poll for completion, cancel in-flight runs, and retrieve trajectory, analytics, artifacts, and video using client.runs."
+---
+
+A **run** is a single, autonomous execution of a Sapien persona against a target URL. You start a run by providing a saved persona ID, a URL, and a plain-English goal. The run executes asynchronously on the server; you can poll its status, wait for it to complete, then retrieve the full trajectory, analytics payload, captured artifacts, and session video.
+
+The `client.runs` namespace covers the complete run lifecycle from creation through result retrieval.
+
+---
+
+## `startANewPersonaRun`
+
+Starts a new run for a saved persona and returns immediately with a run ID. The persona executes asynchronously — use `waitForRun` or poll `fetchOneRunByIdWithMetadataAndCuratedHeadline` to track progress.
+
+```typescript
+client.runs.startANewPersonaRun(
+  request: CreateRunInput,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<CreateRunResponse>
+```
+
+### Parameters
+
+<ParamField body="personaId" type="string" required>
+  The ID of the saved persona to execute. Must be a `persona_*` ID — draft personas are not runnable. Obtain a saved persona ID by calling `client.personas.saveAPersonaDraft` or listing your personas with `client.personas.listTheCallersPersonas`.
+</ParamField>
+
+<ParamField body="url" type="string" required>
+  The fully-qualified URL where the persona begins its session. Must use the `http` or `https` scheme.
+</ParamField>
+
+<ParamField body="goal" type="string" required>
+  A plain-English description of what the persona is trying to accomplish — for example, `"find and buy a pair of running shoes under $120"`. Phrase this the way a real user would describe their task, not as instructions to an AI. The persona treats this verbatim as its top-level intent.
+</ParamField>
+
+<ParamField body="device" type='"desktop" | "mobile" | "tablet"' default='"desktop"'>
+  The viewport class the persona should emulate during the run.
+</ParamField>
+
+### Returns `CreateRunResponse`
+
+Contains the new run's ID and initial metadata. Use this ID with all subsequent run methods.
+
+### Example
+
+```typescript
+const { id: runId } = await client.runs.startANewPersonaRun({
+  personaId: "persona_01HX...",
+  url: "https://shop.example.com/sneakers",
+  goal: "Find and add to cart a pair of running shoes under $120",
+  device: "desktop",
+});
+```
+
+**Throws:** `BadRequestError` (400), `ForbiddenError` (403), `NotFoundError` (404), `UnprocessableEntityError` (422).
+
+---
+
+## `listAllRunsOwnedByTheCaller`
+
+Returns all runs owned by the authenticated caller.
+
+```typescript
+client.runs.listAllRunsOwnedByTheCaller(
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<Run[]>
+```
+
+### Returns `Run[]`
+
+An array of run records with metadata.
+
+### Example
+
+```typescript
+const runs = await client.runs.listAllRunsOwnedByTheCaller();
+
+for (const run of runs) {
+  console.log(run.id, run.status);
+}
+```
+
+---
+
+## `fetchOneRunByIdWithMetadataAndCuratedHeadline`
+
+Fetches a single run record by ID, including its current status, metadata, and a curated human-readable headline generated after the run completes.
+
+```typescript
+client.runs.fetchOneRunByIdWithMetadataAndCuratedHeadline(
+  request: GetRunsIdRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<Run>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The run ID to fetch.
+</ParamField>
+
+### Returns `Run`
+
+The run record. Check `run.status` to determine if the run has completed.
+
+### Example
+
+```typescript
+const run = await client.runs.fetchOneRunByIdWithMetadataAndCuratedHeadline({
+  id: runId,
+});
+
+console.log(run.status); // "running" | "complete" | "failed" | "cancelled"
+```
+
+**Throws:** `NotFoundError` (404).
+
+---
+
+## `cancelAnInFlightRun`
+
+Aborts a run that is currently in progress. This call is idempotent: if you call it on a run that has already reached a terminal state, it returns `alreadyTerminal: true` rather than erroring.
+
+```typescript
+client.runs.cancelAnInFlightRun(
+  request: CancelRunInput,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<CancelRunResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the run to cancel.
+</ParamField>
+
+<ParamField body="reason" type="string">
+  Optional human-readable explanation for the cancellation. Defaults to `"cancelled by user"` when omitted.
+</ParamField>
+
+### Returns `CancelRunResponse`
+
+Includes `alreadyTerminal: boolean` to distinguish a fresh cancellation from a repeat call on an already-terminal run.
+
+### Example
+
+```typescript
+const result = await client.runs.cancelAnInFlightRun({
+  id: runId,
+  reason: "User navigated away before run completed",
+});
+
+if (result.alreadyTerminal) {
+  console.log("Run had already finished.");
+}
+```
+
+**Throws:** `BadRequestError` (400), `NotFoundError` (404).
+
+---
+
+## `waitForRun`
+
+Blocks server-side until the run reaches a terminal state (`complete` or `failed`, including user cancellation) or until `timeoutMs` elapses. This is the simplest way to wait for a run without implementing a polling loop.
+
+The maximum wait per single call is **10 minutes**. If the run is still in progress when the timeout fires, re-issue the same call with the same ID to keep waiting.
+
+```typescript
+client.runs.waitForRun(
+  request: WaitForRunRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<WaitForRunResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the run to wait on.
+</ParamField>
+
+<ParamField query="timeoutMs" type="number" default="300000">
+  Maximum wall-clock time to wait in milliseconds. Defaults to 5 minutes (300,000 ms). Capped at 10 minutes (600,000 ms) per call. Re-issue with the same `id` to extend the wait past this cap.
+</ParamField>
+
+### Returns `WaitForRunResponse`
+
+A response indicating the terminal event that woke the call (`run.complete` or `run.failed`) or a timeout indicator.
+
+### Example
+
+```typescript
+// Start a run and immediately wait for it to complete
+const { id: runId } = await client.runs.startANewPersonaRun({
+  personaId: "persona_01HX...",
+  url: "https://shop.example.com/checkout",
+  goal: "Complete a purchase using the saved card",
+});
+
+const result = await client.runs.waitForRun({
+  id: runId,
+  timeoutMs: 600_000, // wait up to 10 minutes
+});
+```
+
+**Throws:** `NotFoundError` (404).
+
+---
+
+## `fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun`
+
+Returns the per-step trajectory of a completed run: the persona's reasoning at each step, the actions it took, and associated metadata. Available once a run reaches a terminal state.
+
+```typescript
+client.runs.fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun(
+  request: GetRunsIdTrajectoryRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<RunTrajectoryResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run.
+</ParamField>
+
+### Returns `RunTrajectoryResponse`
+
+Contains `steps: Record<string, unknown>[]` — an ordered array of step objects, each describing the persona's reasoning and the action taken at that step.
+
+### Example
+
+```typescript
+const trajectory = await client.runs.fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun({
+  id: runId,
+});
+
+for (const step of trajectory.steps) {
+  console.log(step);
+}
+```
+
+**Throws:** `NotFoundError` (404).
+
+---
+
+## `fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun`
+
+Returns the full synthesized analytics payload for a completed run. This is a higher-level summary of the run's outcomes, behavioral signals, and any flags raised by the persona's behavior engine.
+
+```typescript
+client.runs.fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun(
+  request: GetRunsIdAnalyticsRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<RunAnalyticsResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run.
+</ParamField>
+
+### Returns `RunAnalyticsResponse`
+
+The full synthesized analytics payload for the run.
+
+### Example
+
+```typescript
+const analytics = await client.runs.fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun({
+  id: runId,
+});
+```
+
+**Throws:** `NotFoundError` (404).
+
+---
+
+## `fetchThePerRunArtifactInventoryForACompletedRun`
+
+Returns the complete artifact inventory for a completed run. Artifacts include the session video, HAR archive, Playwright trace, and per-step captures (screenshots, annotated screenshots, DOM snapshots, and accessibility trees). Every entry includes a presigned URL valid for **one hour**. Re-read after `expiresAt` to refresh the URLs.
+
+```typescript
+client.runs.fetchThePerRunArtifactInventoryForACompletedRun(
+  request: GetRunsIdArtifactsRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<RunArtifactsResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run.
+</ParamField>
+
+### Returns `RunArtifactsResponse`
+
+An inventory of all captured artifacts with presigned download URLs and expiry timestamps. Per-step buckets are sorted ascending by step number.
+
+### Example
+
+```typescript
+const artifacts = await client.runs.fetchThePerRunArtifactInventoryForACompletedRun({
+  id: runId,
+});
+
+// Find and download the HAR file
+const har = artifacts.items?.find((a) => a.type === "har");
+if (har) {
+  const data = await fetch(har.url);
+}
+```
+
+**Throws:** `NotFoundError` (404).
+
+---
+
+## `fetchTheSessionVideoForACompletedRun`
+
+Returns a presigned URL for the session recording video of a completed run. The format is `video/webm` for Playwright-backed runs and `video/mp4` for Browserbase-backed runs. The URL is valid for **one hour**; re-read to refresh.
+
+If video was not recorded for this run, the response contains `{ available: false, unavailableReason }` rather than a 404 — a 404 means the run itself does not exist.
+
+```typescript
+client.runs.fetchTheSessionVideoForACompletedRun(
+  request: GetRunsIdVideoRequest,
+  requestOptions?: RunsClient.RequestOptions,
+): HttpResponsePromise<RunVideoResponse>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run.
+</ParamField>
+
+### Returns `RunVideoResponse`
+
+Contains `available: boolean`. When `available` is `true`, a presigned `url` and content type are included. When `false`, an `unavailableReason` string explains why there is no video.
+
+### Example
+
+```typescript
+const video = await client.runs.fetchTheSessionVideoForACompletedRun({
+  id: runId,
+});
+
+if (video.available) {
+  console.log("Watch at:", video.url);
+} else {
+  console.log("No video:", video.unavailableReason);
+}
+```
+
+**Throws:** `NotFoundError` (404) when the run does not exist or belongs to another user.

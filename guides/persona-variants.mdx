@@ -1,0 +1,75 @@
+---
+title: "Generate Behavioral Persona Variants for A/B Testing"
+sidebarTitle: "Persona Variants"
+description: "Fan a single persona into a set of sibling drafts with systematically varied traits to simulate diverse user populations and run controlled experiments."
+---
+
+A single persona tells you how one behavioral archetype experiences your product. Variants let you explore a population — generating a set of sibling personas that share the same foundation but diverge on the traits you care about most. Use variants to simulate diverse user segments in parallel, identify which user types struggle with a particular flow, or run controlled behavioral A/B tests where the only variable is a specific trait dimension.
+
+## How variants work
+
+When you call `createPersonaVariants`, Sapien fans a source persona into `count` sibling drafts. Each variant is a full `CompiledDraft` with its own id — you review and save each one independently before running simulations against them.
+
+The generation follows a **vary / pin** model:
+
+- **`vary`** — The traits you list here are perturbed deterministically, scaled by each trait's confidence score. High-confidence traits shift more reliably; low-confidence traits are perturbed within a wider uncertainty band.
+- **`pin`** — The traits you list here are held fixed at the source persona's values. If a trait appears in both `vary` and `pin`, **pin wins**.
+
+This model gives you explicit control over which behavioral dimensions form the experimental variable and which ones stay constant as a control baseline.
+
+---
+
+## Trait dimensions
+
+The following `PersonaTraits` fields are available for `vary` and `pin`. All values are numeric (0–100):
+
+| Trait key | What it represents |
+| --- | --- |
+| `thinkingStyle` | Intuitive vs. analytical thinking |
+| `attentionSpan` | Shallow scan vs. deep reading |
+| `infoProcessing` | Fast vs. deliberate information processing |
+| `choiceOverload` | Comfort with large option sets |
+| `techFluency` | Familiarity with digital interfaces |
+| `visualVsText` | Preference for visual over textual content |
+| `needForCognition` | Enjoyment of cognitive effort and complexity |
+| `domainExpertise` | Product-domain knowledge depth |
+| `decisionSpeed` | Impulsive vs. cautious decision pacing |
+| `riskTolerance` | Appetite for uncertainty and novelty |
+| `priceSensitivity` | Responsiveness to price differences and deals |
+| `socialProof` | Influence of ratings, reviews, and peer signals |
+| `brandLoyalty` | Tendency to repeat with known brands |
+| `lossAversion` | Sensitivity to potential downside or loss |
+| `regulatoryFocus` | Prevention-focused vs. promotion-focused motivation |
+| `decisionConfidence` | Self-assurance in purchase or commitment decisions |
+
+---
+
+## Generate variants step by step
+
+---
+
+## Run a controlled experiment
+
+With all variants saved, start a run for each variant against the same URL and goal. Keeping the URL and goal identical across all runs isolates the behavioral trait variation as the only independent variable.
+
+```typescript
+const runs = await Promise.all(
+  variantIds.map((personaId) =>
+    client.runs.startANewPersonaRun({
+      personaId,
+      url: "https://shop.example.com/checkout",
+      goal: "Complete the checkout using the fastest available shipping option",
+      device: "desktop",
+    })
+  )
+);
+
+const runIds = runs.map((r) => r.id);
+console.log("Runs started:", runIds);
+```
+
+After all runs complete, compare `goalCompletionStatus`, trajectory friction points, and analytics recommendations across variants to identify which trait profiles encounter the most friction.
+
+<Tip>
+  Variant generation is deterministic given the same input. If you call `createPersonaVariants` with the same source id, `count`, `vary`, and `pin`, you'll get the same trait spread. This means you can reproduce a variant set at any time — useful for regression testing after product changes.
+</Tip>

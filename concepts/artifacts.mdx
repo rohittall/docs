@@ -1,0 +1,198 @@
+---
+title: "Run Artifacts: All Outputs Captured from a Browser Session"
+sidebarTitle: "Artifacts"
+description: "Artifacts are the full recorded output of a browser session — video, HAR, screenshots, DOM snapshots, and more. Learn how to access and use each type."
+---
+
+Every time a persona runs through your website, Sapien captures a rich set of artifacts from the browser session. Artifacts are the raw material for understanding what happened: what the persona saw, what the network did, where friction appeared, and how the page rendered at each step. They complement the [trajectory](/concepts/runs#polling-for-completion) and [analytics](/concepts/runs#the-run-headline) endpoints, which synthesize behavioral meaning from the same underlying session data.
+
+## Accessing Artifacts
+
+Retrieve the artifact inventory for any completed run:
+
+```bash
+GET /runs/{id}/artifacts
+```
+
+The response discriminates on the `available` field:
+
+```json
+// When artifacts are available
+{
+  "available": true,
+  "expiresAt": "2025-09-15T14:32:00Z",
+  "video": { ... },
+  "har": { ... },
+  "trace": { ... },
+  "screenshots": [...],
+  "screenshotsAnnotated": [...],
+  "domHtml": [...],
+  "a11yTree": [...],
+  "other": [...]
+}
+```
+
+```json
+// When artifacts are unavailable (legacy runs)
+{
+  "available": false,
+  "unavailableReason": "legacy_manifest"
+}
+```
+
+<Note>
+  Runs completed before the artifact inventory system was introduced return `available: false` with `unavailableReason: "legacy_manifest"`. These older runs do not have structured artifact records, but may still have video available via the dedicated video endpoint.
+</Note>
+
+## Presigned URLs and Expiry
+
+Every artifact entry carries a **presigned URL** pointing to the file in Sapien's storage layer. Presigned URLs are valid for **one hour** from the time the artifacts response was generated.
+
+The `expiresAt` timestamp on the response tells you when all URLs in this response expire. After that time, call `GET /runs/{id}/artifacts` again to receive a fresh set of URLs. You do not need to re-run the simulation — the artifact files themselves persist; only the access URLs expire.
+
+```javascript
+async function getArtifactUrl(runId, artifactKey) {
+  const artifacts = await client.runs.artifacts(runId);
+  if (!artifacts.available) {
+    throw new Error(`Artifacts unavailable: ${artifacts.unavailableReason}`);
+  }
+  // Re-fetch if the URLs are about to expire
+  if (new Date(artifacts.expiresAt) < new Date(Date.now() + 60_000)) {
+    return getArtifactUrl(runId, artifactKey); // refresh
+  }
+  return artifacts[artifactKey];
+}
+```
+
+## Artifact Types
+
+### Video
+
+A full recording of the browser session from start to finish.
+
+- **Format**: WebM or MP4 depending on the browser session substrate
+- **Access**: `GET /runs/{id}/video` (dedicated endpoint) or the `video` key in the artifacts inventory
+- **Use for**: watching exactly what the persona saw and did; sharing session recordings with stakeholders; identifying visual bugs and layout issues that caused friction
+
+The video is the most direct evidence of persona behavior. Pair it with the trajectory to correlate what you see on screen with the persona's stated reasoning at each step.
+
+### HAR File
+
+A complete HTTP Archive (HAR) of every network request made during the session.
+
+- **Format**: JSON following the HAR 1.2 specification
+- **Access**: `har` key in the artifacts inventory
+- **Use for**: diagnosing slow API calls, third-party script load times, failed requests, and network-level friction points that contributed to behavioral outcomes
+
+The HAR file lets you connect UX friction to its technical root cause. If the persona slowed down or abandoned during a particular step, the HAR shows you whether a network request was responsible.
+
+### Trace
+
+A browser performance trace file capturing the full execution timeline.
+
+- **Format**: Browser trace JSON (compatible with Chrome DevTools)
+- **Access**: `trace` key in the artifacts inventory
+- **Use for**: deep performance analysis; identifying long tasks, layout shifts, and rendering delays; correlating performance events with persona behavior at specific steps
+
+### Screenshots
+
+Per-step screenshots of exactly what the persona saw at each point in the session.
+
+- **Format**: PNG images, one per step
+- **Access**: `screenshots` array in the artifacts inventory (ordered by step)
+- **Use for**: visual inspection of each decision point; confirming what UI state the persona encountered; debugging unexpected navigation behavior
+
+### Annotated Screenshots
+
+The same per-step screenshots with action annotations overlaid — showing what the persona clicked, where they focused, and what action was taken.
+
+- **Format**: PNG images with visual overlays
+- **Access**: `screenshotsAnnotated` array in the artifacts inventory
+- **Use for**: quickly reviewing the persona's action sequence without watching the full video; presentations and reports; sharing specific interaction moments with designers
+
+<Tip>
+  Annotated screenshots are often the fastest way to review a run without watching the full video. Use them to scan for unexpected clicks, missed affordances, or UI elements the persona ignored.
+</Tip>
+
+### DOM Snapshots
+
+Full HTML of the page captured at each step.
+
+- **Format**: HTML files, one per step
+- **Access**: `domHtml` array in the artifacts inventory
+- **Use for**: inspecting the exact page structure the persona encountered; debugging dynamic content, A/B test variants, or rendering inconsistencies; confirming that form fields, labels, and interactive elements were present when the persona needed them
+
+DOM snapshots give you ground truth about what was rendered. If a persona failed to find a button that you expect to be visible, the DOM snapshot confirms whether the element was actually in the page.
+
+### Accessibility Trees
+
+The full accessibility (a11y) tree of the page at each step — the structured representation that assistive technologies use to interpret the UI.
+
+- **Format**: JSON a11y tree, one per step
+- **Access**: `a11yTree` array in the artifacts inventory
+- **Use for**: accessibility-focused analysis; understanding how screen-reader-dependent personas experience the page; identifying missing ARIA labels, unlabeled interactive elements, and navigation landmarks
+
+For personas with high `accessibilityNeeds` trait values, the a11y tree is the primary lens through which they perceive the UI. Use it to diagnose why an accessibility-dependent persona struggled.
+
+## Artifact Summary Table
+
+| Artifact | Key in Response | Format | Best For |
+|---|---|---|---|
+| Video | `video` | WebM / MP4 | Full session replay |
+| HAR file | `har` | JSON (HAR 1.2) | Network diagnostics |
+| Trace | `trace` | Browser trace JSON | Performance analysis |
+| Screenshots | `screenshots` | PNG (per step) | Visual inspection |
+| Annotated screenshots | `screenshotsAnnotated` | PNG with overlays | Quick action review |
+| DOM snapshots | `domHtml` | HTML (per step) | Page structure verification |
+| Accessibility trees | `a11yTree` | JSON (per step) | Accessibility analysis |
+
+## Trajectory Data
+
+The trajectory is separate from the artifact files but closely related. Call `GET /runs/{id}/trajectory` to retrieve the ordered `AgentStep` record for every step in the session.
+
+Each step includes:
+
+- The persona's **reasoning** at that step — what they were thinking, what they noticed, what they decided
+- The **action** taken (click, type, scroll, navigate, etc.)
+- **Observations** about the page state after the action
+
+```bash
+GET /runs/{id}/trajectory
+```
+
+```json
+{
+  "steps": [
+    {
+      "stepNumber": 1,
+      "reasoning": "I need to find the search bar to look for running shoes. I can see a navigation bar at the top with a search icon on the right side.",
+      "action": { "type": "click", "target": "search icon" },
+      "observation": "A search input field appeared and received focus."
+    },
+    ...
+  ]
+}
+```
+
+Use the trajectory alongside screenshots and video to build a complete picture of what happened at each decision point.
+
+## Behavioral Analytics
+
+For synthesized behavioral analysis, call `GET /runs/{id}/analytics`. This endpoint returns a structured analysis of the full session, including:
+
+- **Session summary** — a narrative account of what the persona experienced
+- **Friction points** — specific UI and UX issues the persona encountered, sorted by severity
+- **Heuristic verdicts** — UX principle evaluations (e.g., Nielsen's heuristics) applied to what was observed
+- **Behavioral patterns** — recurring patterns in the persona's decision-making during the session
+- **Accessibility observations** — issues specific to accessible interaction, when relevant
+- **Recommendations** — prioritized, actionable suggestions for improving the experience
+- **Deep analysis** — extended analytical commentary on the most significant findings
+- **Layer attribution** — aggregate attribution of friction across UI layers (content, layout, interaction, performance)
+
+```bash
+GET /runs/{id}/analytics
+```
+
+<Note>
+  The `headline` object on the run record itself (returned by `GET /runs/{id}`) contains a curated subset of the analytics — summary, primary friction, and top recommendations — so you don't need a separate call for a quick overview. Use `GET /runs/{id}/analytics` when you need the full analysis.
+</Note>

@@ -1,0 +1,194 @@
+---
+title: "POST /personas/{id}/preview — Preview Persona Behavior"
+sidebarTitle: "Preview Persona"
+description: "Get behavior predictions or a readiness report for any persona — draft, saved, or seed — without starting a run or writing any data to the API."
+---
+
+The preview endpoint lets you interrogate a persona before committing to a full simulation run. It is entirely read-only: it never starts a run, never modifies the persona, and never writes any state. You can call it on a draft persona during iteration to get fast feedback, on a saved persona to sanity-check its behavior before scheduling a run, or on a seed to understand the archetype before cloning it.
+
+There are two modes, selected by the required `mode` field:
+
+- **`behavior`** — Returns a set of `BehaviorPreview` predictions describing how the persona would likely act. If you supply an optional `scenario` string, the predictions are narrowed to that context instead of spanning the persona's full behavioral range.
+- **`readiness`** — Returns a `ReadinessReport` that surfaces potential problems: low-confidence traits, internal contradictions, and an overall groundedness score. Use this to decide whether a persona needs more refinement before you save or run it.
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/personas/{id}/preview
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The persona to preview. Accepts any kind:
+  - `persona_*` — a saved persona
+  - `persona_draft_*` — an active draft
+  - `persona_seed_*` — an immutable CSI seed
+</ParamField>
+
+## Request body
+
+<ParamField body="mode" type='"behavior" | "readiness"' required>
+  Which kind of preview to generate.
+  - `"behavior"` — behavioral predictions (optionally scoped by `scenario`)
+  - `"readiness"` — a readiness report with trait confidence and contradiction analysis
+</ParamField>
+
+<ParamField body="scenario" type="string">
+  Optional. A plain-text description of the specific scenario you want behavior predictions for (e.g. `"Checking out a $299 product with a 3-step payment form"`). Only meaningful when `mode` is `"behavior"`. Ignored when `mode` is `"readiness"`.
+</ParamField>
+
+## Response
+
+Returns a `PreviewPersonaResponse`, a discriminated union on `mode`.
+
+<Expandable title="mode: behavior — PreviewPersonaBehaviorResult">
+  <ResponseField name="mode" type='"behavior"' required>Always `"behavior"`.</ResponseField>
+  <ResponseField name="previews" type="BehaviorPreview[]" required>
+    Array of behavioral predictions.
+    <Expandable title="BehaviorPreview fields">
+      <ResponseField name="scenario" type="string">The scenario this prediction applies to.</ResponseField>
+      <ResponseField name="prediction" type="string">Natural-language description of the expected behavior.</ResponseField>
+      <ResponseField name="drivingTraits" type="string[]">The trait names that most strongly drove this prediction.</ResponseField>
+    </Expandable>
+  </ResponseField>
+</Expandable>
+
+<Expandable title="mode: readiness — PreviewPersonaReadinessResult">
+  <ResponseField name="mode" type='"readiness"' required>Always `"readiness"`.</ResponseField>
+  <ResponseField name="readiness" type="ReadinessReport" required>
+    Full readiness report.
+    <Expandable title="ReadinessReport fields">
+      <ResponseField name="groundedness" type="number">Overall 0–1 groundedness score. Values below `0.5` suggest the persona may need more source material.</ResponseField>
+      <ResponseField name="groundedTraitCount" type="number">Number of traits with high-confidence values.</ResponseField>
+      <ResponseField name="totalTraitCount" type="number">Total number of traits evaluated.</ResponseField>
+      <ResponseField name="perTrait" type="ReadinessTrait[]">Per-trait breakdown of confidence and grounding status.</ResponseField>
+      <ResponseField name="lowConfidenceTraits" type="string[]">Names of traits where the engine had low confidence. Consider refining the persona to address these.</ResponseField>
+      <ResponseField name="contradictions" type="ReadinessContradiction[]">Any detected contradictions between traits (e.g. simultaneously very high risk tolerance and very high loss aversion). Each entry describes the conflicting pair and severity.</ResponseField>
+    </Expandable>
+  </ResponseField>
+</Expandable>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | `mode` is missing or not one of the accepted values. |
+| `404 Not Found` | No persona with the given ID exists, or it is not accessible to your token. |
+
+## Examples
+
+<CodeGroup>
+```bash curl — behavior preview (general)
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/preview \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "mode": "behavior"
+  }'
+```
+
+```bash curl — behavior preview (scoped scenario)
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/preview \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "mode": "behavior",
+    "scenario": "Checking out a $299 product with a 3-step payment form"
+  }'
+```
+
+```bash curl — readiness report
+curl https://api.sapien.dev/personas/persona_draft_01j9zxample/preview \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "mode": "readiness"
+  }'
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// General behavior preview
+const behaviorResult = await client.personas.previewAPersona({
+  id: "persona_draft_01j9zxample",
+  mode: "behavior",
+});
+
+if (behaviorResult.mode === "behavior") {
+  for (const preview of behaviorResult.previews) {
+    console.log(`[${preview.scenario}] ${preview.prediction}`);
+  }
+}
+
+// Scoped scenario preview
+const scenarioResult = await client.personas.previewAPersona({
+  id: "persona_draft_01j9zxample",
+  mode: "behavior",
+  scenario: "Checking out a $299 product with a 3-step payment form",
+});
+
+// Readiness check before saving
+const readinessResult = await client.personas.previewAPersona({
+  id: "persona_draft_01j9zxample",
+  mode: "readiness",
+});
+
+if (readinessResult.mode === "readiness") {
+  const { groundedness, lowConfidenceTraits, contradictions } =
+    readinessResult.readiness;
+  console.log("Groundedness:", groundedness);
+  if (lowConfidenceTraits.length > 0) {
+    console.warn("Low confidence traits:", lowConfidenceTraits);
+  }
+  if (contradictions.length > 0) {
+    console.warn("Contradictions detected:", contradictions);
+  }
+}
+```
+</CodeGroup>
+
+### Example response — behavior
+
+```json
+{
+  "mode": "behavior",
+  "previews": [
+    {
+      "scenario": "Checking out a $299 product with a 3-step payment form",
+      "prediction": "Likely to pause at the price summary step and open a new tab to search for discount codes before completing the purchase.",
+      "drivingTraits": ["priceSensitivity", "lossAversion", "thinkingStyle"]
+    },
+    {
+      "scenario": "Presented with a limited-time offer banner",
+      "prediction": "Skeptical of urgency cues; likely to ignore or dismiss the banner and continue her own research timeline.",
+      "drivingTraits": ["socialProof", "decisionSpeed", "riskTolerance"]
+    }
+  ]
+}
+```
+
+### Example response — readiness
+
+```json
+{
+  "mode": "readiness",
+  "readiness": {
+    "groundedness": 0.74,
+    "groundedTraitCount": 11,
+    "totalTraitCount": 16,
+    "perTrait": [
+      { "trait": "priceSensitivity", "confidence": "high", "grounded": true },
+      { "trait": "techFluency", "confidence": "low", "grounded": false }
+    ],
+    "lowConfidenceTraits": ["techFluency", "visualVsText"],
+    "contradictions": []
+  }
+}
+```

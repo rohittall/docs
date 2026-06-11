@@ -1,0 +1,173 @@
+---
+title: "Sapien SDK: Handle API Errors and Timeout Exceptions"
+sidebarTitle: "Errors"
+description: "Understand Sapien SDK error classes, HTTP status codes, and retry behavior — with typed catch patterns for every error scenario."
+---
+
+The Sapien SDK uses typed error classes so you can distinguish network-level failures from API-level rejections and handle each category precisely. All error classes are exported directly from `@primitivelabs/sapien`.
+
+## Error classes
+
+### `PrimitivelabsApiError`
+
+The base error class thrown when the API returns a non-2xx HTTP status code. Every typed API error (such as `BadRequestError` or `NotFoundError`) extends this class.
+
+```typescript
+class PrimitivelabsApiError extends Error {
+  readonly statusCode?: number;
+  readonly body?: unknown;
+  readonly rawResponse?: RawResponse;
+  readonly cause?: unknown;
+}
+```
+
+<ResponseField name="statusCode" type="number">
+  The HTTP status code returned by the API. Use this to branch on specific failure conditions.
+</ResponseField>
+
+<ResponseField name="body" type="unknown">
+  The parsed response body from the API. For structured API errors this is typically an object with a `message` field describing the problem.
+</ResponseField>
+
+<ResponseField name="rawResponse" type="RawResponse">
+  The raw response object, useful for inspecting headers, timing, and other transport-level details.
+</ResponseField>
+
+<ResponseField name="cause" type="unknown">
+  The underlying cause when the error was wrapped from another exception.
+</ResponseField>
+
+### `PrimitivelabsApiTimeoutError`
+
+Thrown when a request exceeds the configured `timeoutInSeconds` (default: 60 s) without receiving a response. This is a network-level failure distinct from the API returning an error status.
+
+```typescript
+class PrimitivelabsApiTimeoutError extends Error {
+  readonly cause?: unknown;
+}
+```
+
+`PrimitivelabsApiTimeoutError` does **not** carry a `statusCode` because no HTTP response was received. Catch it separately from `PrimitivelabsApiError` when you need to handle timeouts differently from server errors.
+
+---
+
+## HTTP status codes
+
+The API uses standard HTTP semantics. The table below lists every status code the SDK surfaces, with the concrete conditions that trigger each one.
+
+| Status | Meaning | When you'll see it |
+|---|---|---|
+| **400** Bad Request | Invalid input | Malformed request body, missing required fields, wrong ID type (e.g., passing a seed ID where a draft ID is expected). |
+| **401** Unauthorized | Missing or invalid token | No `Authorization` header, expired token, or a token that cannot be verified. |
+| **403** Forbidden | Insufficient permissions | Valid, authenticated token that lacks the required scope or quota to perform the action. Occurs on `startANewPersonaRun` when the account has no remaining run credits. |
+| **404** Not Found | Resource absent or not yours | The resource does not exist, or it belongs to another user. The API intentionally returns 404 in both cases to avoid leaking existence information. |
+| **409** Conflict | State conflict | Attempting to save a draft that has already been saved. |
+| **410** Gone | Draft expired | The draft TTL elapsed before you called `saveAPersonaDraft`. Re-create the draft from source. |
+| **422** Unprocessable Entity | Semantically invalid request | The request is well-formed but cannot be acted on — for example, asking `updateAPersona` to apply a nudge that cannot be reconciled with the existing spec. |
+
+---
+
+## Catching errors
+
+### Basic pattern
+
+```typescript
+import {
+  PrimitivelabsApiClient,
+  PrimitivelabsApiError,
+  PrimitivelabsApiTimeoutError,
+} from '@primitivelabs/sapien';
+
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+
+try {
+  const run = await client.runs.startANewPersonaRun({
+    personaId: "persona_01HX...",
+    url: "https://shop.example.com",
+    goal: "Browse the new arrivals section",
+  });
+} catch (err) {
+  if (err instanceof PrimitivelabsApiTimeoutError) {
+    console.error("Request timed out — consider increasing timeoutInSeconds");
+  } else if (err instanceof PrimitivelabsApiError) {
+    console.error(err.statusCode, err.body);
+  } else {
+    throw err; // unexpected error — rethrow
+  }
+}
+```
+
+### Branching on status code
+
+```typescript
+import { PrimitivelabsApiError } from '@primitivelabs/sapien';
+
+try {
+  const persona = await client.personas.saveAPersonaDraft({ id: draftId });
+} catch (err) {
+  if (err instanceof PrimitivelabsApiError) {
+    switch (err.statusCode) {
+      case 400:
+        console.error("Not a draft ID — check the ID prefix");
+        break;
+      case 409:
+        console.error("Draft was already saved");
+        break;
+      case 410:
+        console.error("Draft expired — recreate it from source");
+        break;
+      case 404:
+        console.error("Draft not found or belongs to another user");
+        break;
+      default:
+        throw err;
+    }
+  }
+}
+```
+
+### Handling typed error subclasses
+
+Methods that throw specific HTTP errors re-export them from `PrimitivelabsApi`. You can import and catch them by name:
+
+```typescript
+import { PrimitivelabsApi } from '@primitivelabs/sapien';
+
+try {
+  await client.personas.saveAPersonaDraft({ id: draftId });
+} catch (err) {
+  if (err instanceof PrimitivelabsApi.GoneError) {
+    // draft TTL expired — recreate
+  } else if (err instanceof PrimitivelabsApi.ConflictError) {
+    // already saved — fetch the existing persona instead
+  }
+}
+```
+
+---
+
+## Retry behavior
+
+The SDK automatically retries failed requests **2 times** before propagating the error. Retries apply to transient network failures and certain 5xx server errors. They do not apply to 4xx client errors — those are deterministic failures that retrying will not resolve.
+
+To change the retry count globally, set `maxRetries` in the client constructor:
+
+```typescript
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+  maxRetries: 3, // retry up to 3 times
+});
+```
+
+To override the retry count for a single call, pass it in `requestOptions`:
+
+```typescript
+const run = await client.runs.startANewPersonaRun(
+  { personaId: "persona_01HX...", url: "https://example.com", goal: "..." },
+  { maxRetries: 0 }, // no retries for this specific call
+);
+```
+
+Set `maxRetries: 0` to disable retries entirely for latency-sensitive paths where you prefer to fail fast and handle recovery yourself.

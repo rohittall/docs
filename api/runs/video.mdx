@@ -1,0 +1,132 @@
+---
+title: "GET /runs/{id}/video — Get the Session Recording Video"
+sidebarTitle: "Session Video"
+description: "Retrieve a presigned URL for the session recording video for a completed run. The URL is valid for one hour; re-read the endpoint to refresh it."
+---
+
+The `GET /runs/{id}/video` endpoint returns a presigned URL for the full session recording captured during a persona run. The video is available as `video/webm` or `video/mp4` depending on how the session was captured. The presigned URL is valid for one hour from the time of the response — re-read this endpoint after the URL expires to obtain a fresh one.
+
+The response is **discriminated by the `available` field**. When a video was recorded and is retrievable, `available` is `true` and the response includes the presigned URL along with metadata. When no video is available — because video recording was not enabled for this run, or the recording was lost — `available` is `false` with a machine-readable `unavailableReason`.
+
+Note that `GET /runs/{id}/video` returns `404` when the run does not exist **or** belongs to another user. An `available: false` response (with a 200 status) distinguishes the case where the run exists but simply has no video.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs/{id}/video
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the run whose session video you want to retrieve.
+</ParamField>
+
+## Response
+
+The response is discriminated by the `available` boolean:
+
+### When `available: true`
+
+<ResponseField name="available" type="true" required>
+  Indicates that a session video is available for this run.
+</ResponseField>
+
+<ResponseField name="signedUrl" type="string" required>
+  Presigned URL to stream or download the video file directly. Valid for one hour. Re-read this endpoint after expiry to get a fresh URL.
+</ResponseField>
+
+<ResponseField name="mimeType" type='"video/webm" | "video/mp4"' required>
+  MIME type of the video file. Either `video/webm` or `video/mp4` depending on how the session was captured.
+</ResponseField>
+
+<ResponseField name="sizeBytes" type="number" required>
+  Size of the video file in bytes.
+</ResponseField>
+
+<ResponseField name="checksum" type="string" required>
+  Content hash of the video file for integrity verification (e.g. `sha256:abc123...`).
+</ResponseField>
+
+<ResponseField name="expiresAt" type="string" required>
+  ISO 8601 timestamp after which `signedUrl` is no longer valid.
+</ResponseField>
+
+### When `available: false`
+
+<ResponseField name="available" type="false" required>
+  Indicates that no session video is retrievable for this run.
+</ResponseField>
+
+<ResponseField name="unavailableReason" type="string" required>
+  Machine-readable reason. Possible values:
+  - `"video not recorded for this run"` — the run completed without video capture enabled.
+  - `"legacy_manifest"` — the run predates the video storage system.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | The run does not exist or belongs to another user. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/runs/run_01HX4ABCDEF/video \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const result = await client.runs.fetchTheSessionVideoForACompletedRun({
+  id: "run_01HX4ABCDEF",
+});
+
+if (result.available) {
+  console.log("Stream video at:", result.signedUrl);
+  console.log("Format:", result.mimeType);
+  console.log("Expires:", result.expiresAt);
+} else {
+  console.log("No video available:", result.unavailableReason);
+}
+```
+
+</CodeGroup>
+
+## Response examples
+
+**Video available:**
+
+```json
+{
+  "available": true,
+  "signedUrl": "https://storage.example.com/presigned/run_01HX4ABCDEF/session.webm?token=...",
+  "mimeType": "video/webm",
+  "sizeBytes": 18432000,
+  "checksum": "sha256:abc123def456...",
+  "expiresAt": "2025-01-15T11:00:00Z"
+}
+```
+
+**Video not recorded:**
+
+```json
+{
+  "available": false,
+  "unavailableReason": "video not recorded for this run"
+}
+```

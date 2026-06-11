@@ -1,0 +1,139 @@
+---
+title: "GET /templates — List All Curated Persona Templates"
+sidebarTitle: "List Templates"
+description: "Retrieve the full catalog of curated Sapien persona templates, each with traits, demographic details, and a behavioral summary ready to use."
+---
+
+The `GET /templates` endpoint returns the complete catalog of curated persona templates maintained by Primitive Labs. Templates are fully-specified starting points for creating personas — each one has a name, demographic profile, behavioral trait sliders, and a narrative summary describing how that persona approaches digital tasks. You can use a template as-is or as a foundation to customize before saving a persona. Templates are read-only static data; they are never modified by your account's activity.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/templates
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Request
+
+This endpoint accepts no query parameters or request body.
+
+## Response
+
+<ResponseField name="templates" type="PersonaTemplate[]" required>
+  Array of persona template objects. An empty array is returned if no templates are currently available.
+
+  <Expandable title="PersonaTemplate fields">
+    <ResponseField name="templates[].id" type="string" required>
+      Unique template identifier. Use this to fetch a specific template via [GET /templates/\{id\}](/api/templates/get) or to reference it when creating a persona.
+    </ResponseField>
+
+    <ResponseField name="templates[].name" type="string" required>
+      Display name of the template (e.g. `"Cautious Researcher"`).
+    </ResponseField>
+
+    <ResponseField name="templates[].initials" type="string" required>
+      Short initials string used for UI avatar rendering (e.g. `"CR"`). This field is for display purposes only and is never persisted to a persona.
+    </ResponseField>
+
+    <ResponseField name="templates[].description" type="string" required>
+      Short description of the template, typically one to two sentences characterizing the persona type.
+    </ResponseField>
+
+    <ResponseField name="templates[].age" type="number" required>
+      Demographic age of the persona archetype.
+    </ResponseField>
+
+    <ResponseField name="templates[].location" type="string" required>
+      Demographic location (e.g. `"Chicago, IL"`).
+    </ResponseField>
+
+    <ResponseField name="templates[].traits" type="PersonaTraits" required>
+      0–100 behavioral trait sliders defining this persona's cognitive and decision-making profile. Fields include `thinkingStyle`, `attentionSpan`, `techFluency`, `decisionSpeed`, `riskTolerance`, `priceSensitivity`, `socialProof`, `brandLoyalty`, `lossAversion`, `emotionalState`, `taskMotivation`, `timePressure`, `accessibilityNeeds`, and others. All fields are optional; omitted fields represent unset traits.
+    </ResponseField>
+
+    <ResponseField name="templates[].behavioralSummary" type="string" required>
+      Narrative paragraph describing how this persona typically behaves when navigating digital products — including their information-processing style, decision tendencies, and common friction triggers.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/templates \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const { templates } = await client.templates.listTheCuratedPersonaTemplates();
+
+for (const template of templates) {
+  console.log(template.id, template.name, template.description);
+}
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+{
+  "templates": [
+    {
+      "id": "tmpl_cautious_researcher",
+      "name": "Cautious Researcher",
+      "initials": "CR",
+      "description": "A methodical, detail-oriented persona who reads everything before acting and hesitates at unclear CTAs.",
+      "age": 42,
+      "location": "Chicago, IL",
+      "traits": {
+        "thinkingStyle": 80,
+        "attentionSpan": 90,
+        "techFluency": 55,
+        "decisionSpeed": 25,
+        "riskTolerance": 20,
+        "priceSensitivity": 70,
+        "socialProof": 60,
+        "taskMotivation": 75,
+        "timePressure": 15,
+        "accessibilityNeeds": 10
+      },
+      "behavioralSummary": "This persona reads all available information before committing to any action. They are skeptical of unfamiliar interfaces and will abandon flows if they feel uncertain about data security or the next step. They respond well to clear progress indicators and explicit confirmation messaging."
+    },
+    {
+      "id": "tmpl_impulse_buyer",
+      "name": "Impulse Buyer",
+      "initials": "IB",
+      "description": "A fast-moving, emotionally-driven persona who decides quickly and has low tolerance for friction.",
+      "age": 28,
+      "location": "Austin, TX",
+      "traits": {
+        "thinkingStyle": 30,
+        "attentionSpan": 35,
+        "techFluency": 80,
+        "decisionSpeed": 90,
+        "riskTolerance": 75,
+        "priceSensitivity": 30,
+        "socialProof": 80,
+        "taskMotivation": 85,
+        "timePressure": 70,
+        "accessibilityNeeds": 5
+      },
+      "behavioralSummary": "This persona acts on instinct and social proof signals. They scan rather than read, respond strongly to visual hierarchy and urgency cues, and abandon carts at the first sign of a slow or confusing checkout flow."
+    }
+  ]
+}
+```

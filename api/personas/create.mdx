@@ -1,0 +1,229 @@
+---
+title: "POST /personas — Compile a New Sapien Persona Draft"
+sidebarTitle: "Create Persona"
+description: "Compile a free-text description, a set of behavioral axes, or a clone of a seed into a new persona draft ready for review and saving."
+---
+
+Calling `POST /personas` compiles a `CompileSource` into a persona draft and returns it immediately. A draft is **not yet runnable** — it is a compiled preview for you to inspect before committing. Once you are satisfied with the traits, profile, and behavior previews, call [`POST /personas/{id}/save`](/api/personas/save) with the returned `id` to promote it into a saved, runnable persona. Drafts are scoped to your user account and expire after a TTL if they are never saved.
+
+You have three ways to describe a persona via the `source` discriminated union:
+
+| `kind` | What you provide | Best for |
+|--------|-----------------|----------|
+| `text` | A free-text narrative | When you have a human-readable description of a user |
+| `axes` | An array of behavioral axis strings | When you want explicit control over trait dimensions |
+| `clone` | A seed persona ID plus optional modifications | When you want to start from a validated CSI archetype |
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/personas
+```
+
+## Request body
+
+<ParamField body="source" type="CompileSource" required>
+  A discriminated union describing where the persona's traits come from. The `kind` field selects the variant.
+
+  <Expandable title="kind: text">
+    <ParamField body="kind" type='"text"' required>Must be `"text"`.</ParamField>
+    <ParamField body="text" type="string" required>
+      Free-text description of the persona — a narrative, a user quote, a job description, or any prose that characterizes the person's behavior and context.
+    </ParamField>
+  </Expandable>
+
+  <Expandable title="kind: axes">
+    <ParamField body="kind" type='"axes"' required>Must be `"axes"`.</ParamField>
+    <ParamField body="axes" type="string[]" required>
+      Array of behavioral axis statements. Each string describes one dimension of the persona's behavior (e.g. `"high risk tolerance"`, `"prefers visual content over text"`). The compiler maps these to scored traits.
+    </ParamField>
+  </Expandable>
+
+  <Expandable title="kind: clone">
+    <ParamField body="kind" type='"clone"' required>Must be `"clone"`.</ParamField>
+    <ParamField body="personaId" type="string" required>
+      The `id` of a seed persona (`persona_seed_*`) to clone. Retrieve available seeds with `GET /personas?kind=seed`.
+    </ParamField>
+    <ParamField body="modifications" type="string">
+      Optional free-text description of how the clone should differ from the seed. For example: `"more price-sensitive, younger, based in a rural area"`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Response
+
+Returns a `CompiledDraft` object.
+
+<ResponseField name="id" type="string" required>
+  Draft identifier, prefixed `persona_draft_`. Use this in subsequent calls to `/save`, `/update`, `/preview`, or `/variants`.
+</ResponseField>
+<ResponseField name="profile" type="DraftProfile" required>
+  The compiled persona profile.
+  <Expandable title="DraftProfile fields">
+    <ResponseField name="name" type="string">Generated name for the persona.</ResponseField>
+    <ResponseField name="age" type="number">Inferred age.</ResponseField>
+    <ResponseField name="location" type="string">Inferred location.</ResponseField>
+    <ResponseField name="narrative" type="string | null">Generated narrative summary, or `null` if not produced.</ResponseField>
+    <ResponseField name="lifeStage" type="string">Life stage label (e.g. `"early career"`).</ResponseField>
+    <ResponseField name="occupation" type="string">Inferred occupation.</ResponseField>
+    <ResponseField name="locale" type="string">BCP 47 locale string (e.g. `"en-US"`).</ResponseField>
+    <ResponseField name="timezoneId" type="string">IANA timezone identifier.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="traits" type="PersonaTraits" required>
+  Behavioral trait map. Each trait is scored 0–100. Stable traits include `thinkingStyle`, `attentionSpan`, `infoProcessing`, `choiceOverload`, `techFluency`, `visualVsText`, `needForCognition`, `domainExpertise`, `decisionSpeed`, `riskTolerance`, `priceSensitivity`, `socialProof`, `brandLoyalty`, `lossAversion`, `regulatoryFocus`, and `decisionConfidence`.
+</ResponseField>
+<ResponseField name="accessibilityNeeds" type="number" required>
+  Accessibility needs score (0–100).
+</ResponseField>
+<ResponseField name="previews" type="BehaviorPreview[]" required>
+  Sample behavior predictions generated during compilation. Each entry has `scenario`, `prediction`, and `drivingTraits`.
+</ResponseField>
+<ResponseField name="groundedness" type="number" required>
+  A 0–1 score reflecting how well the source material grounded the compiled trait values. Higher is better.
+</ResponseField>
+<ResponseField name="source" type="CompileSource" required>
+  The original compile source echoed back (useful for auditing or re-compiling).
+</ResponseField>
+<ResponseField name="agentMessage" type="string" required>
+  A natural-language summary from the compilation agent describing what was inferred and any caveats.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | The request body is malformed, the `source.kind` is unrecognized, or a required field is missing. |
+
+## Examples
+
+<CodeGroup>
+```bash curl — text source
+curl https://api.sapien.dev/personas \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": {
+      "kind": "text",
+      "text": "A 28-year-old first-time homebuyer in Denver. Cautious with money, spends hours reading reviews before any significant purchase, and tends to abandon checkout flows if the total surprises her."
+    }
+  }'
+```
+
+```bash curl — axes source
+curl https://api.sapien.dev/personas \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": {
+      "kind": "axes",
+      "axes": [
+        "high price sensitivity",
+        "low risk tolerance",
+        "analytical thinking style",
+        "strong loss aversion"
+      ]
+    }
+  }'
+```
+
+```bash curl — clone source
+curl https://api.sapien.dev/personas \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "source": {
+      "kind": "clone",
+      "personaId": "persona_seed_01j9zxample",
+      "modifications": "more tech-fluent, prefers mobile, lives in a suburban area"
+    }
+  }'
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// Text source
+const draftFromText = await client.personas.createAPersona({
+  source: {
+    kind: "text",
+    text: "A 28-year-old first-time homebuyer in Denver. Cautious with money, spends hours reading reviews before any significant purchase.",
+  },
+});
+
+// Axes source
+const draftFromAxes = await client.personas.createAPersona({
+  source: {
+    kind: "axes",
+    axes: [
+      "high price sensitivity",
+      "low risk tolerance",
+      "analytical thinking style",
+      "strong loss aversion",
+    ],
+  },
+});
+
+// Clone source
+const draftFromClone = await client.personas.createAPersona({
+  source: {
+    kind: "clone",
+    personaId: "persona_seed_01j9zxample",
+    modifications: "more tech-fluent, prefers mobile, lives in a suburban area",
+  },
+});
+
+// Save the draft when you're happy with it
+const saved = await client.personas.saveAPersonaDraft({
+  id: draftFromText.id,
+});
+```
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "id": "persona_draft_01j9zxample",
+  "profile": {
+    "name": "Maya Chen",
+    "age": 28,
+    "location": "Denver, CO",
+    "narrative": "A first-time homebuyer who approaches financial decisions with caution and extensive research.",
+    "lifeStage": "early adulthood",
+    "occupation": "Marketing Coordinator",
+    "locale": "en-US",
+    "timezoneId": "America/Denver"
+  },
+  "traits": {
+    "priceSensitivity": 85,
+    "riskTolerance": 22,
+    "thinkingStyle": 30,
+    "lossAversion": 78,
+    "decisionSpeed": 28
+  },
+  "accessibilityNeeds": 10,
+  "previews": [
+    {
+      "scenario": "Checkout with an unexpected fee",
+      "prediction": "Likely to abandon the cart and search for alternatives or discount codes before returning.",
+      "drivingTraits": ["priceSensitivity", "lossAversion"]
+    }
+  ],
+  "groundedness": 0.82,
+  "source": {
+    "kind": "text",
+    "text": "A 28-year-old first-time homebuyer in Denver..."
+  },
+  "agentMessage": "Compiled successfully. High price sensitivity and loss aversion are strongly supported by the source text. Decision speed is inferred from the abandonment pattern described."
+}
+```
+
+<Note>
+  The returned draft is not runnable. Call [`POST /personas/{id}/save`](/api/personas/save) with the `id` above to promote it into a saved persona before starting a run.
+</Note>

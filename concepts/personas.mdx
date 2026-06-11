@@ -1,0 +1,208 @@
+---
+title: "Personas: Compiled Behavioral Models for Simulation"
+sidebarTitle: "Personas"
+description: "A persona is a compiled behavioral model. Provide human-readable descriptions and Sapien compiles them into a trait vector that drives browser simulations."
+---
+
+A persona is not a configuration file — it is a compiled artifact. You give Sapien demographic facts, narrative context, behavioral observations, or interview notes written in plain language, and Sapien runs a multi-stage compilation pipeline that maps your input to a structured behavioral model. That model is what navigates your website during a [run](/concepts/runs). The key insight is that authoring stays in human language; the trait vector is a product of compilation, not something you hand-tune directly.
+
+## The Three Persona Kinds
+
+Every persona you encounter in Sapien has an ID prefix that tells you exactly what it is and what you can do with it.
+
+<CardGroup cols={3}>
+  <Card title="Draft" icon="file-pen">
+    Prefixed `persona_draft_*`. Created by the compile step but not yet saved to your library. Expires after its TTL if you don't save it. You can review, update, and preview a draft, but you cannot start a run against one.
+  </Card>
+  <Card title="Saved" icon="bookmark">
+    Prefixed `persona_*`. Stable, runnable personas in your personal library. Each refinement appends an immutable new version — prior versions are never overwritten. Runs pin to the exact version in use at kickoff.
+  </Card>
+  <Card title="Seed" icon="seedling">
+    Prefixed `persona_seed_*`. Curated, Sapien-owned personas with calibrated trait values. Read-only — you cannot run against a seed directly. Clone a seed into a draft to use it as a starting point.
+  </Card>
+</CardGroup>
+
+<Note>
+  The ID prefix is your at-a-glance signal. If you see `persona_draft_`, you know the persona hasn't been saved yet. If you see `persona_seed_`, you know it's a Sapien-curated archetype that must be cloned before you can run it.
+</Note>
+
+## The Authoring Lifecycle
+
+Persona authoring follows a deliberate path. Each step is a discrete API action so you can inspect and adjust the result before committing.
+
+```text
+text / axes / clone
+    ↓
+  compile → draft (persona_draft_*)
+    ↓
+  [optional] update draft or create variants
+    ↓
+  [optional] preview behavior
+    ↓
+  save → saved persona (persona_*)
+    ↓
+  start run
+```
+
+You can loop through update → preview as many times as you need before saving. Once you're satisfied with the behavior previews, `save` commits the draft to your library and assigns it a stable `persona_*` ID.
+
+<Tip>
+  Saving an identical persona (same compiled traits and profile) returns the existing record rather than creating a duplicate. Sapien uses content-hash deduplication at save time, so iterating quickly won't litter your library.
+</Tip>
+
+## Compile Sources
+
+When you compile a persona, you choose how to supply the input with the `source.kind` field. There are three options:
+
+<AccordionGroup>
+  <Accordion title="text — free-form description">
+    The most common starting point. Write a natural-language description of your user: their age, location, job, habits, frustrations, motivations, and context. Sapien extracts behavioral evidence from the prose and maps it to trait values.
+
+    ```json
+    {
+      "source": {
+        "kind": "text",
+        "text": "Maya is a 34-year-old nurse practitioner in Austin, TX. She shops online late at night on her phone after long shifts. She's price-conscious, reads reviews carefully before buying anything over $50, and has low tolerance for slow-loading pages."
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="axes — behavioral axis strings">
+    Supply an array of short behavioral axis statements. Useful when you have structured research outputs — survey findings, segmentation axes, or research-led archetypes — and want to express them without writing a full narrative.
+
+    ```json
+    {
+      "source": {
+        "kind": "axes",
+        "axes": [
+          "high price sensitivity",
+          "low trust in unfamiliar brands",
+          "prefers mobile over desktop",
+          "high attention to detail, reads all fine print"
+        ]
+      }
+    }
+    ```
+  </Accordion>
+  <Accordion title="clone — start from an existing persona">
+    Fork any existing persona — saved, seed, or draft — into a new draft. Supply the source persona's ID and an optional plain-English description of the modifications you want applied on top.
+
+    ```json
+    {
+      "source": {
+        "kind": "clone",
+        "personaId": "persona_seed_budget_conscious_shopper",
+        "modifications": "Make this persona more tech-savvy and more likely to use autofill. Shift location to Seattle."
+      }
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## The Compilation Pipeline
+
+When you call compile, Sapien runs seven stages in sequence. The pipeline typically completes in three to six seconds for text-based inputs.
+
+| Stage | What Happens |
+|---|---|
+| `reading_source` | Parses demographic facts and behavioral observation tokens from your input |
+| `extracting_evidence` | Maps specific phrases to trait pins with cited evidence |
+| `filling_defaults` | Fills missing traits from demographic-conditioned priors |
+| `checking_consistency` | Flags and resolves contradictions across trait values |
+| `predicting_behavior` | Generates canonical behavior previews for common scenarios |
+| `computing_uncertainty` | Labels each trait as evidence-pinned, demographic-conditioned, or defaulted |
+| `complete` | Packages the compiled draft for review |
+
+The compiled draft includes `groundedness` — a score reflecting how well your input anchored the trait values — and `agentMessage`, a plain-English summary of what the compiler found and how confident it is in the result.
+
+## The 20-Dimension Trait System
+
+Every compiled persona is described by up to 20 numeric dimensions, each scored 0–100. These traits drive how the simulated persona makes decisions, navigates uncertainty, and reacts to friction during a run.
+
+<Note>
+  You never set these values directly. They are outputs of compilation, not inputs. The table below is a reference for understanding what the compiler produces.
+</Note>
+
+### Cognitive Style
+
+| Trait | What It Captures |
+|---|---|
+| `thinkingStyle` | Intuitive (low) vs. analytical (high). Shapes how the persona weighs quick gut reactions against deliberate reasoning. |
+| `attentionSpan` | How long the persona sustains focus on a task before switching contexts or abandoning a flow. |
+| `infoProcessing` | Whether the persona prefers dense, detailed information (high) or quick, scannable summaries (low). |
+| `choiceOverload` | Sensitivity to having too many options. High values mean the persona stalls or quits when facing excessive choices. |
+| `needForCognition` | Intrinsic enjoyment of thinking through problems. High values produce more exploratory, research-oriented behavior. |
+| `visualVsText` | Preference for images and visual layouts (high) over text-heavy content (low). |
+
+### Expertise & Fluency
+
+| Trait | What It Captures |
+|---|---|
+| `techFluency` | Comfort with digital interfaces, forms, and unfamiliar UI patterns. Low values produce more cautious, error-prone navigation. |
+| `domainExpertise` | How much the persona already knows about the product category. Shapes how they read product descriptions and evaluate claims. |
+
+### Decision-Making
+
+| Trait | What It Captures |
+|---|---|
+| `decisionSpeed` | How quickly the persona moves from consideration to action. Low values produce longer dwell times and more comparison behavior. |
+| `riskTolerance` | Willingness to commit to an uncertain outcome. Low values produce more checkout abandonment and hesitation at friction points. |
+| `decisionConfidence` | The persona's confidence in their own judgment. Low values produce more second-guessing, back-navigation, and validation-seeking. |
+
+### Social & Economic Influences
+
+| Trait | What It Captures |
+|---|---|
+| `priceSensitivity` | How much price affects decisions. High values produce coupon-seeking, comparison shopping, and price-driven abandonment. |
+| `socialProof` | Reliance on reviews, ratings, and "others also bought" signals. High values mean the persona actively looks for validation from others. |
+| `brandLoyalty` | Preference for familiar brands over exploring alternatives. High values produce faster conversion for recognized brands. |
+| `lossAversion` | Sensitivity to losing something already gained (e.g., items in a cart, progress in a flow). High values produce friction at steps that feel reversible or lossy. |
+| `regulatoryFocus` | Prevention-focused (high) vs. promotion-focused (low). Prevention-focused personas prioritize avoiding mistakes; promotion-focused personas prioritize gains. |
+
+### Situational State
+
+| Trait | What It Captures |
+|---|---|
+| `emotionalState` | Current affective state from calm (low) to heightened/stressed (high). Influences tolerance for friction. |
+| `taskMotivation` | How motivated the persona is to complete this specific task right now. Low values produce higher abandonment rates. |
+| `timePressure` | Perceived urgency. High values produce faster, less deliberate navigation with fewer verification steps. |
+
+### Accessibility
+
+| Trait | What It Captures |
+|---|---|
+| `accessibilityNeeds` | Degree to which the persona relies on accessible interfaces. High values cause the persona to interact with assistive patterns and surface accessibility-related friction. |
+
+## Persona Versioning
+
+Saved personas accumulate an immutable version history. Every time you refine a saved persona, Sapien appends a new `PersonaVersion` rather than overwriting the previous one.
+
+Each version carries:
+- `versionNumber` — monotonically increasing integer
+- `profile` — the persona's demographic profile at that version
+- `traits` — the compiled trait vector at that version
+- `createdAt` and `createdBy` — audit metadata
+- `notes` — optional free-text annotation you can attach at save time
+
+When you start a run against a saved persona, the run records which version was active at kickoff. You can always look back and know exactly what behavioral model produced a given result, even after subsequent refinements.
+
+```text
+persona_abc123
+  └── version 1  (original compile from free text)
+  └── version 2  (refined after first run review)
+  └── version 3  (adjusted price sensitivity based on test results)
+```
+
+## Behavior Previews
+
+Before saving or running, you can inspect the `previews` array on any compiled draft. Each preview is a `BehaviorPreview` — a short scenario with a predicted behavioral outcome and the specific traits driving it.
+
+```json
+{
+  "scenario": "Encounters a product page with no visible reviews",
+  "prediction": "Pauses on the page for several seconds, scrolls to look for social proof, then navigates back to search results without adding to cart.",
+  "drivingTraits": ["socialProof", "riskTolerance", "decisionConfidence"]
+}
+```
+
+Previews answer the question: *Does this persona act the way I expect?* They are fast heuristic predictions, not live browser simulations. Use them to sanity-check compilation results before committing a run.

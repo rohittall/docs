@@ -1,0 +1,156 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Sapien",
+  "projectDescription": "Sapien is a behavior engine that simulates psychologically realistic user personas navigating web experiences, exposing a TypeScript SDK and REST API for creating personas, running browser sessions, and retrieving behavioral analytics.",
+  "theme": "luma",
+  "primaryColor": "#040404",
+  "lightColor": null,
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/personas",
+              "concepts/runs",
+              "concepts/templates-and-seeds",
+              "concepts/artifacts"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/create-persona",
+              "guides/run-simulation",
+              "guides/analyze-results",
+              "guides/persona-variants"
+            ]
+          },
+          {
+            "group": "SDK Reference",
+            "pages": [
+              "sdk/installation",
+              "sdk/client",
+              "sdk/personas",
+              "sdk/runs",
+              "sdk/templates",
+              "sdk/errors"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Personas",
+            "pages": [
+              "api/personas/list",
+              "api/personas/create",
+              "api/personas/get",
+              "api/personas/update",
+              "api/personas/save",
+              "api/personas/preview",
+              "api/personas/variants"
+            ]
+          },
+          {
+            "group": "Runs",
+            "pages": [
+              "api/runs/list",
+              "api/runs/start",
+              "api/runs/get",
+              "api/runs/cancel",
+              "api/runs/wait",
+              "api/runs/trajectory",
+              "api/runs/analytics",
+              "api/runs/artifacts",
+              "api/runs/video"
+            ]
+          },
+          {
+            "group": "Templates",
+            "pages": [
+              "api/templates/list",
+              "api/templates/get"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Compile human-readable demographic and behavioral descriptions into psychologically grounded persona models",
+    "Run browser simulations with personas navigating real web URLs toward stated goals",
+    "Retrieve per-step trajectory data including persona reasoning and browser actions",
+    "Access session artifacts: video recordings, HAR files, screenshots, DOM snapshots, and accessibility trees",
+    "Generate persona variants by systematically varying behavioral traits",
+    "Preview persona behavior and readiness before committing a run",
+    "Cancel in-flight runs and poll for completion via a long-poll wait endpoint",
+    "TypeScript SDK with full type coverage generated from the Fern API definition"
+  ],
+  "publicApiSurface": [
+    "PrimitivelabsApiClient",
+    "client.personas.createAPersona()",
+    "client.personas.saveAPersonaDraft()",
+    "client.personas.updateAPersona()",
+    "client.personas.previewAPersona()",
+    "client.personas.createPersonaVariants()",
+    "client.personas.listTheCallersPersonas()",
+    "client.personas.fetchOnePersonaById()",
+    "client.runs.startANewPersonaRun()",
+    "client.runs.listAllRunsOwnedByTheCaller()",
+    "client.runs.fetchOneRunByIdWithMetadataAndCuratedHeadline()",
+    "client.runs.cancelAnInFlightRun()",
+    "client.runs.waitForRun()",
+    "client.runs.fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun()",
+    "client.runs.fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun()",
+    "client.runs.fetchThePerRunArtifactInventoryForACompletedRun()",
+    "client.runs.fetchTheSessionVideoForACompletedRun()",
+    "client.templates.listTheCuratedPersonaTemplates()",
+    "client.templates.fetchOneTemplateById()",
+    "GET /runs",
+    "POST /runs",
+    "GET /runs/{id}",
+    "POST /runs/{id}/cancel",
+    "GET /runs/{id}/wait",
+    "GET /runs/{id}/trajectory",
+    "GET /runs/{id}/analytics",
+    "GET /runs/{id}/artifacts",
+    "GET /runs/{id}/video",
+    "GET /personas",
+    "POST /personas",
+    "GET /personas/{id}",
+    "POST /personas/{id}/save",
+    "POST /personas/{id}/update",
+    "POST /personas/{id}/preview",
+    "POST /personas/{id}/variants",
+    "GET /templates",
+    "GET /templates/{id}",
+    "GET /health",
+    "CompileSource (text | axes | clone)",
+    "PersonaTraits (20-dimension behavioral trait vector)",
+    "CreateRunInput (personaId, url, goal, device, contextOverrides, llmOverride)",
+    "RunStatus, RunOutcome, RunEndedReason",
+    "BearerAuthProvider",
+    "PrimitivelabsApiEnvironment"
+  ]
+}

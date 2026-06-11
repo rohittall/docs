@@ -1,0 +1,195 @@
+---
+title: "POST /personas/{id}/variants — Generate Persona Variants"
+sidebarTitle: "Create Variants"
+description: "Fan a persona into multiple draft variants by perturbing selected traits while holding others fixed — ideal for A/B and sensitivity testing."
+---
+
+The variants endpoint fans a single persona out into a set of sibling drafts, each with a different perturbation of the traits you specify. This is the recommended way to generate a cohort of personas for A/B testing, sensitivity analysis, or behavioral coverage studies. Each variant lands as a new draft with its own `persona_draft_*` ID — review them and call [`POST /personas/{id}/save`](/api/personas/save) on any that you want to promote into saved, runnable personas.
+
+You control the fan-out through two complementary lists:
+
+- **`vary`** — trait names you want the engine to perturb. The engine scales each perturbation by the trait's confidence, so well-grounded traits vary more predictably than low-confidence ones.
+- **`pin`** — trait names to hold fixed at their current values. **`pin` wins on overlap**: if a trait appears in both `vary` and `pin`, it is held fixed.
+
+You can call this endpoint against a seed (`persona_seed_*`), an active draft (`persona_draft_*`), or a saved persona (`persona_*`).
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/personas/{id}/variants
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The source persona to fan out. Accepts any kind:
+  - `persona_seed_*` — clone and vary the seed
+  - `persona_draft_*` — vary the draft (must still be within TTL)
+  - `persona_*` — vary the saved persona
+</ParamField>
+
+## Request body
+
+<ParamField body="vary" type="string[]" required>
+  Trait names to perturb across variants. Must contain at least one entry. Valid trait names are:
+
+  `thinkingStyle`, `attentionSpan`, `infoProcessing`, `choiceOverload`, `techFluency`, `visualVsText`, `needForCognition`, `domainExpertise`, `decisionSpeed`, `riskTolerance`, `priceSensitivity`, `socialProof`, `brandLoyalty`, `lossAversion`, `regulatoryFocus`, `decisionConfidence`
+
+  Each named trait is perturbed differently in each variant using a deterministic algorithm seeded from the source persona.
+</ParamField>
+
+<ParamField body="count" type="number" required>
+  Number of variant drafts to generate. Must be a positive integer.
+</ParamField>
+
+<ParamField body="pin" type="string[]">
+  Optional list of trait names to hold fixed at the source persona's values. If a trait appears in both `vary` and `pin`, the `pin` instruction wins and the trait is not perturbed.
+
+  Use `pin` when you are testing sensitivity to specific traits and want to control for others — for example, pin `techFluency` and `domainExpertise` while varying `riskTolerance` and `decisionSpeed`.
+</ParamField>
+
+## Response
+
+Returns a `CreateVariantsResponse` object.
+
+<ResponseField name="variants" type="DraftPersonaListEntry[]" required>
+  Array of newly created draft personas. Each entry is a full `DraftPersonaListEntry` with a unique `persona_draft_*` ID.
+  <Expandable title="DraftPersonaListEntry fields">
+    <ResponseField name="id" type="string">Draft identifier, prefixed `persona_draft_*`.</ResponseField>
+    <ResponseField name="profile" type="DraftProfile">Compiled profile (`name`, `age`, `location`, `narrative`, `lifeStage`, `occupation`, `locale`, `timezoneId`).</ResponseField>
+    <ResponseField name="traits" type="PersonaTraits">Behavioral trait map (0–100 per trait) after perturbation.</ResponseField>
+    <ResponseField name="accessibilityNeeds" type="number">Accessibility needs score (0–100).</ResponseField>
+    <ResponseField name="previews" type="BehaviorPreview[]">Behavior predictions for this variant.</ResponseField>
+    <ResponseField name="groundedness" type="number">0–1 groundedness score for this variant.</ResponseField>
+    <ResponseField name="source" type="CompileSource">The compile source that produced this variant.</ResponseField>
+    <ResponseField name="kind" type='"draft"'>Always `"draft"`.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400 Bad Request` | `vary` is empty, `count` is not a positive integer, or a trait name in `vary`/`pin` is unrecognized. |
+| `404 Not Found` | No persona with the given ID exists, or it is not accessible to your token. |
+| `410 Gone` | The source is a draft that has already expired. |
+| `422 Unprocessable Entity` | The request is structurally valid but the engine cannot generate variants (e.g. all traits are pinned, leaving nothing to vary). |
+
+## Examples
+
+<CodeGroup>
+```bash curl — vary risk and decision traits
+curl https://api.sapien.dev/personas/persona_seed_01j9zxample/variants \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "vary": ["riskTolerance", "decisionSpeed", "decisionConfidence"],
+    "count": 4
+  }'
+```
+
+```bash curl — vary with pinned traits
+curl https://api.sapien.dev/personas/persona_01j9zxample/variants \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "vary": ["priceSensitivity", "lossAversion", "riskTolerance"],
+    "pin": ["techFluency", "domainExpertise"],
+    "count": 3
+  }'
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// Generate 4 variants from a seed, varying risk-related traits
+const { variants } = await client.personas.createPersonaVariants({
+  id: "persona_seed_01j9zxample",
+  vary: ["riskTolerance", "decisionSpeed", "decisionConfidence"],
+  count: 4,
+});
+
+console.log(`Created ${variants.length} variants`);
+
+// Generate 3 variants from a saved persona, pinning expertise traits
+const { variants: pinned } = await client.personas.createPersonaVariants({
+  id: "persona_01j9zxample",
+  vary: ["priceSensitivity", "lossAversion", "riskTolerance"],
+  pin: ["techFluency", "domainExpertise"],
+  count: 3,
+});
+
+// Save the variants you want to keep
+for (const variant of pinned) {
+  const saved = await client.personas.saveAPersonaDraft({ id: variant.id });
+  console.log("Saved variant:", saved.id, saved.name);
+}
+```
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "variants": [
+    {
+      "id": "persona_draft_variant_01",
+      "profile": {
+        "name": "Maya Chen — Variant A",
+        "age": 28,
+        "location": "Denver, CO",
+        "narrative": "A cautious variant with slightly higher risk tolerance.",
+        "lifeStage": "early adulthood",
+        "occupation": "Marketing Coordinator",
+        "locale": "en-US",
+        "timezoneId": "America/Denver"
+      },
+      "traits": {
+        "priceSensitivity": 85,
+        "riskTolerance": 38,
+        "lossAversion": 65,
+        "techFluency": 55,
+        "domainExpertise": 40
+      },
+      "accessibilityNeeds": 10,
+      "groundedness": 0.79,
+      "previews": [],
+      "source": { "kind": "clone", "personaId": "persona_01j9zxample" },
+      "kind": "draft"
+    },
+    {
+      "id": "persona_draft_variant_02",
+      "profile": {
+        "name": "Maya Chen — Variant B",
+        "age": 28,
+        "location": "Denver, CO",
+        "narrative": "A more risk-averse variant with strong loss sensitivity.",
+        "lifeStage": "early adulthood",
+        "occupation": "Marketing Coordinator",
+        "locale": "en-US",
+        "timezoneId": "America/Denver"
+      },
+      "traits": {
+        "priceSensitivity": 91,
+        "riskTolerance": 15,
+        "lossAversion": 88,
+        "techFluency": 55,
+        "domainExpertise": 40
+      },
+      "accessibilityNeeds": 10,
+      "groundedness": 0.81,
+      "previews": [],
+      "source": { "kind": "clone", "personaId": "persona_01j9zxample" },
+      "kind": "draft"
+    }
+  ]
+}
+```
+
+<Tip>
+  Note that `techFluency` and `domainExpertise` are identical across both variants in this example — they were pinned and held fixed, while `priceSensitivity`, `riskTolerance`, and `lossAversion` vary between them.
+</Tip>

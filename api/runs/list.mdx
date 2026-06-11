@@ -1,0 +1,149 @@
+---
+title: "GET /runs — List All Persona Runs for Your Account"
+sidebarTitle: "List Runs"
+description: "Retrieve every run owned by the authenticated caller, including live status, current step, outcome, and curated headline for each run."
+---
+
+The `GET /runs` endpoint returns the complete list of persona runs that belong to your account, ordered by creation time. Each item in the array is a full `Run` object, giving you live `status`, the last checkpointed `currentStep`, and the synthesized `headline` so you can build dashboards, filter by outcome, or feed results into downstream tooling without a second request per run.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Request
+
+This endpoint accepts no query parameters or request body.
+
+## Response
+
+Returns a JSON array of `Run` objects. An empty array is returned when you have no runs.
+
+<ResponseField name="[].id" type="string" required>
+  Unique run identifier (e.g. `run_01HX...`).
+</ResponseField>
+
+<ResponseField name="[].userId" type="string" required>
+  ID of the user who owns this run.
+</ResponseField>
+
+<ResponseField name="[].personaId" type="string" required>
+  ID of the persona that executed or is executing this run.
+</ResponseField>
+
+<ResponseField name="[].url" type="string" required>
+  The fully-qualified starting URL for this run.
+</ResponseField>
+
+<ResponseField name="[].goal" type="string" required>
+  Plain-English description of the task the persona was given.
+</ResponseField>
+
+<ResponseField name="[].device" type='"desktop" | "mobile" | "tablet"' required>
+  Viewport class emulated during the run.
+</ResponseField>
+
+<ResponseField name="[].status" type="string" required>
+  Computed lifecycle state. One of `not_started`, `running`, `interrupted`, `completed`, `failed`, `cancelled`. Precedence is `cancelled > failed > completed > interrupted > running > not_started`.
+</ResponseField>
+
+<ResponseField name="[].outcome" type="string" required>
+  Wire-level terminal outcome. One of `goal_achieved`, `persona_claimed_done`, `abandoned`, `step_budget_exhausted`, `runtime_error`, `failed`, `cancelled`, `interrupted`, `running`, `legacy_completed`. Prefer this over `status` for goal-success branching.
+</ResponseField>
+
+<ResponseField name="[].currentStep" type="number | null">
+  Step number the persona is currently executing or last checkpointed. Non-null when `status` is `running` or `interrupted`.
+</ResponseField>
+
+<ResponseField name="[].currentAction" type="string | null">
+  Short phrase describing the in-flight or last checkpointed action (e.g. `"navigating to product category"`).
+</ResponseField>
+
+<ResponseField name="[].headline" type="object" required>
+  Curated subset of the full analysis surfaced inline. Includes `summary`, `primaryFriction`, `topRecommendation`, `topFrictionPoints`, `topSignals`, `modelDriftCount`, and more. See [GET /runs/\{id\}](/api/runs/get) for full field documentation.
+</ResponseField>
+
+<ResponseField name="[].createdAt" type="string" required>
+  ISO 8601 timestamp when the run was created.
+</ResponseField>
+
+<ResponseField name="[].completedAt" type="string | null">
+  ISO 8601 timestamp when the run completed successfully. Null if not yet complete.
+</ResponseField>
+
+<ResponseField name="[].cancelledAt" type="string | null">
+  ISO 8601 timestamp when the run was cancelled. Non-null implies `status === "cancelled"`.
+</ResponseField>
+
+<ResponseField name="[].failedReason" type="string | null">
+  Human-readable failure message. Non-null when `status === "failed"`.
+</ResponseField>
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/runs \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const runs = await client.runs.listAllRunsOwnedByTheCaller();
+
+for (const run of runs) {
+  console.log(run.id, run.status, run.headline.summary);
+}
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+[
+  {
+    "id": "run_01HX4ABCDEF",
+    "userId": "usr_01HX123",
+    "personaId": "psn_01HXshopper",
+    "url": "https://shop.example.com",
+    "goal": "Find and buy a pair of running shoes under $120",
+    "device": "desktop",
+    "status": "completed",
+    "outcome": "goal_achieved",
+    "currentStep": null,
+    "currentAction": null,
+    "createdAt": "2025-01-15T10:00:00Z",
+    "completedAt": "2025-01-15T10:04:32Z",
+    "cancelledAt": null,
+    "failedReason": null,
+    "headline": {
+      "summary": "The persona successfully located and purchased running shoes after encountering minor checkout friction.",
+      "primaryFriction": "Size selector was difficult to find on mobile layout.",
+      "topRecommendation": "Increase tap target size on size selector to at least 44×44 px.",
+      "topFrictionPoints": [],
+      "topRecommendations": [],
+      "topSignals": [],
+      "modelDriftCount": 1,
+      "failedReason": null,
+      "substrateClass": "react:checkout",
+      "substrateQuirks": [],
+      "stepsToCompletion": 12
+    },
+    "traceId": null
+  }
+]
+```

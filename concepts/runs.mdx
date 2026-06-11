@@ -1,0 +1,241 @@
+---
+title: "Runs: Browser Simulation Sessions Powered by Personas"
+sidebarTitle: "Runs"
+description: "A run is a browser session where a compiled persona navigates a URL toward a stated goal. Learn the lifecycle, data model, and how to interpret results."
+---
+
+A run is the unit of simulation in Sapien. When you start a run, Sapien launches a real browser, loads your target URL, and lets a [saved persona](/concepts/personas) navigate the page toward a goal you define in plain English. The browser session is fully instrumented — every step, click, scroll, and decision is recorded — and when the session ends, Sapien synthesizes the result into a trajectory, artifact set, and behavioral analysis. Runs are the mechanism through which your personas become actionable UX research.
+
+<Note>
+  Only **saved personas** (`persona_*`) can be used to start a run. Draft personas (`persona_draft_*`) and seed personas (`persona_seed_*`) are not runnable. Save your draft first, then start a run.
+</Note>
+
+## Run Lifecycle
+
+A run moves through a defined set of states from creation to termination. Understanding this lifecycle helps you build reliable polling logic and interpret results correctly.
+
+```text
+created (not_started)
+    ↓
+  running
+    ↓
+  ┌─────────────────────────────────┐
+  │  completed  │  failed  │  cancelled  │  interrupted  │
+  └─────────────────────────────────┘
+```
+
+### Status Values
+
+The `status` field reflects the operational state of the run — what the infrastructure knows about where the run is right now.
+
+| Status | Meaning |
+|---|---|
+| `not_started` | The run has been created but the browser session hasn't launched yet. |
+| `running` | The persona is actively navigating in a live browser session. |
+| `interrupted` | The run's heartbeat went stale — the session paused unexpectedly. Checkpoint progress is preserved. The run may recover automatically. |
+| `completed` | The session ended normally. Inspect `outcome` and `goalCompletionStatus` to understand the behavioral result. |
+| `failed` | The session ended due to an unrecoverable infrastructure or runtime error. |
+| `cancelled` | You explicitly cancelled the run via the cancel endpoint. Takes precedence over all other terminal states. |
+
+<Note>
+  Status precedence matters when terminal events race. If you cancel a run at the same moment a system error occurs, `cancelled` always wins. The rule is: `cancelled > failed > completed > interrupted > running > not_started`.
+</Note>
+
+## Run Outcome vs. Status
+
+`status` and `outcome` answer different questions. Always check both when evaluating a completed run.
+
+| Field | Question It Answers |
+|---|---|
+| `status` | What is the operational state of this run right now? |
+| `outcome` | What was the behavioral result of the session? |
+
+The `outcome` field is what you use for goal-success branching in automation. Prefer `outcome` over `status` for any logic that depends on whether the persona actually accomplished the task.
+
+### Outcome Values
+
+| Outcome | Meaning |
+|---|---|
+| `goal_achieved` | The persona completed the stated goal successfully. |
+| `persona_claimed_done` | The persona signaled it finished, but completion could not be independently verified. |
+| `abandoned` | The persona gave up on the task before completing it. |
+| `step_budget_exhausted` | The session hit the maximum step limit before reaching the goal. |
+| `runtime_error` | The session ended due to a technical failure in the browser runtime. |
+| `failed` | A general failure state for runs that ended abnormally. |
+| `cancelled` | The run was cancelled by you before a behavioral outcome could be determined. |
+| `interrupted` | The run was interrupted before terminal outcome was reached. |
+| `running` | The session is still in progress. |
+| `legacy_completed` | Historical runs completed before the current outcome schema was introduced. |
+
+## Defining Goals
+
+A goal is a plain-English description of what the persona is trying to accomplish. Write it the way a real user would think about their task — not as a test assertion or an AI instruction.
+
+<CardGroup cols={2}>
+  <Card title="Good Goals" icon="check">
+    - "Find a pair of running shoes under $120 and add them to the cart"
+    - "Sign up for a free trial account using an email address"
+    - "Locate the return policy and confirm how many days are allowed"
+    - "Complete a checkout using a saved payment method"
+  </Card>
+  <Card title="Avoid These Patterns" icon="xmark">
+    - "Test if the checkout flow works" (too abstract — not a user task)
+    - "Click the Add to Cart button on SKU #48291" (too prescriptive — don't specify implementation steps)
+    - "Verify that form validation displays an error" (a test assertion, not a user goal)
+    - "Navigate to /products/shoes/running" (a URL, not a goal)
+  </Card>
+</CardGroup>
+
+## Device Options
+
+You can emulate three viewport classes. The persona's behavior adapts to the device — mobile personas encounter smaller tap targets, different layouts, and different navigation patterns than desktop personas.
+
+| Device | Description |
+|---|---|
+| `desktop` | Full-width browser viewport. This is the default if you don't specify a device. |
+| `mobile` | Narrow mobile viewport with touch event simulation. |
+| `tablet` | Mid-width tablet viewport. |
+
+```json
+{
+  "personaId": "persona_abc123",
+  "url": "https://your-site.com/shop",
+  "goal": "Find a blue denim jacket and save it to a wishlist",
+  "device": "mobile"
+}
+```
+
+## The Run Data Model
+
+A run record carries operational, behavioral, and checkpoint fields. Here are the most important ones grouped by purpose.
+
+### Identity & Configuration
+
+| Field | Description |
+|---|---|
+| `id` | Unique run identifier (`run_*`). |
+| `personaId` | The saved persona used for this run. |
+| `url` | The starting URL the persona navigates to. |
+| `goal` | The plain-English task the persona is trying to accomplish. |
+| `device` | The viewport class: `desktop`, `mobile`, or `tablet`. |
+
+### Timing
+
+| Field | Description |
+|---|---|
+| `createdAt` | When the run was created. |
+| `completedAt` | When the run completed normally. Null if not yet complete. |
+| `cancelledAt` | When you cancelled the run. Non-null implies `status === 'cancelled'`. |
+| `interruptedAt` | When a stale heartbeat was detected and the run was marked interrupted. |
+| `lastHeartbeatAt` | Last durable heartbeat written during the session. |
+
+### Live Progress
+
+These fields update in real time while the run is active — poll them to track what the persona is doing right now.
+
+| Field | Description |
+|---|---|
+| `currentStep` | The step number the persona is currently executing. |
+| `currentAction` | A short human-readable phrase describing the in-flight action, e.g. `"navigating to product category"`. |
+| `lastCheckpointStep` | The last step number durably persisted to the checkpoint. |
+| `lastCheckpointAction` | The sanitized action description at the last checkpoint. |
+| `lastCheckpointAt` | Timestamp of the last durable checkpoint write. |
+| `lastStepStatus` | Whether the last checkpointed step executed cleanly (`success`) or encountered a planning/executor error (`failed`). |
+| `restartCount` | Number of stale-heartbeat interruptions observed. More than zero means the run recovered from at least one interruption. |
+| `failedReason` | Human-readable description of why the run failed. Non-null only when `status === 'failed'`. |
+
+### Behavioral Result
+
+| Field | Description |
+|---|---|
+| `status` | Operational lifecycle state. |
+| `outcome` | Behavioral result. Prefer this for goal-success logic. |
+| `goalCompletionStatus` | Strict terminal goal classification. |
+| `headline` | Curated summary surfaced inline — includes `summary`, `primaryFriction`, `topRecommendation`, friction points, and signal counts. |
+
+### Termination Detail
+
+When a run ends, these fields explain exactly why and who (or what) caused it.
+
+| Field | Description |
+|---|---|
+| `endedReason` | Machine-readable terminal cause. See the table below. |
+| `terminationClass` | Six-bucket semantic grouping derived from `endedReason`. |
+| `terminatedBy` | The actor that ended the run: `persona`, `runtime`, or `external`. |
+| `retryable` | Operational hint for whether the error class is worth retrying automatically. Null when the question doesn't apply (e.g., user-initiated cancels). |
+| `cancellationReason` | Free-text reason recorded when you cancelled the run. |
+| `interruptionReason` | Machine-readable reason for the interruption. |
+
+### Ended Reasons
+
+| `endedReason` | `terminationClass` | What Happened |
+|---|---|---|
+| `completed` | `goal_satisfied` | The persona reached the goal. |
+| `abandoned` | `persona_quit` | The persona decided the task was impossible or not worth continuing. |
+| `infeasible` | `persona_quit` | The persona determined the goal cannot be achieved on this site as configured. |
+| `step-timeout` | `time_budget_exhausted` | An individual step exceeded the allowed time budget. |
+| `stuck` | `runtime_safety_stop` | The persona detected it was in an unresolvable loop or dead end. |
+| `actuation_loop` | `runtime_safety_stop` | The runtime detected a repeated action pattern and halted. |
+| `max-steps` | `time_budget_exhausted` | The session hit the maximum allowed step count. |
+| `aborted` | `external_stop` | The run was stopped externally (cancellation, system shutdown). |
+| `failed` | `unrecoverable_error` | An unrecoverable infrastructure or runtime error occurred. |
+
+## Polling for Completion
+
+For most workflows, you want to wait for a run to reach a terminal state before reading results. Sapien provides two patterns:
+
+### Long-Poll (Recommended)
+
+Call `GET /runs/{id}/wait` with an optional `timeout` parameter. The server holds the connection open and responds when the run reaches a terminal state or the timeout elapses. This avoids tight polling loops.
+
+```bash
+# Wait up to 5 minutes for the run to complete
+GET /runs/run_abc123/wait?timeout=300
+```
+
+### Polling GET /runs/{id}
+
+Poll `GET /runs/{id}` on a schedule and check `status`. When `status` is `completed`, `failed`, or `cancelled`, the run is done.
+
+```javascript
+async function waitForRun(runId, intervalMs = 5000) {
+  while (true) {
+    const run = await client.runs.get(runId);
+    const terminalStates = ["completed", "failed", "cancelled"];
+    if (terminalStates.includes(run.status)) {
+      return run;
+    }
+    await sleep(intervalMs);
+  }
+}
+```
+
+<Tip>
+  Use `lastCheckpointStep` and `currentAction` to show live progress in your UI while waiting for a run to finish. These fields update as the persona moves through the session.
+</Tip>
+
+## Run Cancellation
+
+Cancellation is idempotent. You can call the cancel endpoint multiple times safely — if the run is already in a terminal state, the response includes `alreadyTerminal: true` and no changes are made.
+
+```bash
+POST /runs/run_abc123/cancel
+```
+
+You can supply an optional `reason` string, which is stored in `cancellationReason` on the run record.
+
+## The Run Headline
+
+Every completed run includes a `headline` object surfaced directly on the run record, so you get a quick behavioral summary without a separate API call. The headline contains:
+
+- **`summary`** — a plain-English narrative of how the session went
+- **`primaryFriction`** — the dominant friction surface in a single sentence
+- **`topRecommendation`** — the highest-impact improvement in a single sentence
+- **`topFrictionPoints`** — up to three friction points sorted by severity (high → medium → low)
+- **`topRecommendations`** — up to three recommendations sorted by impact
+- **`topSignals`** — a small fixed list of persona signal counts observed during the session
+- **`modelDriftCount`** — steps where the persona's predicted behavior diverged from what actually happened on screen
+- **`stepsToCompletion`** — total steps the persona took
+- **`failedReason`** — terminal failure description when the run failed; null for completed and cancelled runs
+
+For deeper analysis, retrieve the full analytics payload at `GET /runs/{id}/analytics` or the step-by-step trajectory at `GET /runs/{id}/trajectory`.

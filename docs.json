@@ -1,0 +1,109 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "name": "Primitive Labs Research",
+  "theme": "luma",
+  "logo": {
+    "light": "https://media.brand.dev/1ce40698-b082-4c07-a840-9e9a29bcf937.png",
+    "dark": "https://media.brand.dev/1ce40698-b082-4c07-a840-9e9a29bcf937.png"
+  },
+  "colors": {
+    "primary": "#040404"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/PrimitiveLabs/sapien"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/personas",
+              "concepts/runs",
+              "concepts/templates-and-seeds",
+              "concepts/artifacts"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/create-persona",
+              "guides/run-simulation",
+              "guides/analyze-results",
+              "guides/persona-variants"
+            ]
+          },
+          {
+            "group": "SDK Reference",
+            "pages": [
+              "sdk/installation",
+              "sdk/client",
+              "sdk/personas",
+              "sdk/runs",
+              "sdk/templates",
+              "sdk/errors"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Personas",
+            "pages": [
+              "api/personas/list",
+              "api/personas/create",
+              "api/personas/get",
+              "api/personas/update",
+              "api/personas/save",
+              "api/personas/preview",
+              "api/personas/variants"
+            ]
+          },
+          {
+            "group": "Runs",
+            "pages": [
+              "api/runs/list",
+              "api/runs/start",
+              "api/runs/get",
+              "api/runs/cancel",
+              "api/runs/wait",
+              "api/runs/trajectory",
+              "api/runs/analytics",
+              "api/runs/artifacts",
+              "api/runs/video"
+            ]
+          },
+          {
+            "group": "Templates",
+            "pages": [
+              "api/templates/list",
+              "api/templates/get"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

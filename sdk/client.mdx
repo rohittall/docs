@@ -1,0 +1,132 @@
+---
+title: "Sapien SDK: Configure the API Client and Auth Options"
+sidebarTitle: "Client"
+description: "Instantiate and configure PrimitivelabsApiClient to authenticate, set timeouts, control retries, and access every Sapien resource namespace."
+---
+
+`PrimitivelabsApiClient` is the single entry point for all Sapien API operations. You instantiate it once — typically at application startup — and then reach every resource through its named namespace properties: `client.personas`, `client.runs`, `client.templates`, and `client.meta`. The client handles bearer-token authentication, request retries, and timeout enforcement automatically on every call.
+
+## Constructor
+
+```typescript
+import { PrimitivelabsApiClient } from '@primitivelabs/sapien';
+
+const client = new PrimitivelabsApiClient(options?: PrimitivelabsApiClient.Options);
+```
+
+All constructor options are optional. If you omit `token`, the client makes unauthenticated requests (useful only for open endpoints). In practice you will always pass a token.
+
+### Options
+
+<ParamField body="token" type="string">
+  Your Sapien API bearer token. The client sends this as `Authorization: Bearer <token>` on every request. Prefer reading this from an environment variable rather than hard-coding it.
+</ParamField>
+
+<ParamField body="environment" type="string">
+  The named API environment to target. Accepts a `PrimitivelabsApiEnvironment` value or any string URL. Defaults to `PrimitivelabsApiEnvironment.Default` (`https://api.sapien.dev`). Mutually exclusive with `baseUrl` — prefer `baseUrl` when you need a fully custom URL.
+</ParamField>
+
+<ParamField body="baseUrl" type="string">
+  Override the base URL for all requests. Defaults to `https://api.sapien.dev`. Useful for pointing at a local development server or a staging environment without changing the rest of your code.
+</ParamField>
+
+<ParamField body="headers" type="Record<string, string>">
+  Additional HTTP headers to attach to every request. Useful for forwarding custom tracing or correlation headers alongside the SDK's built-in auth header.
+</ParamField>
+
+<ParamField body="timeoutInSeconds" type="number" default="60">
+  Maximum number of seconds to wait for a response before the SDK throws a `PrimitivelabsApiTimeoutError`. You can override this per-request via the `requestOptions` argument on any method.
+</ParamField>
+
+<ParamField body="maxRetries" type="number" default="2">
+  Number of times the SDK automatically retries a failed request before propagating the error. Set to `0` to disable retries. You can override this per-request as well.
+</ParamField>
+
+<ParamField body="fetch" type="typeof fetch">
+  Provide a custom `fetch` implementation. Useful on runtimes that lack a global `fetch` (older Node versions, some edge environments) or when you need to route requests through a proxy.
+</ParamField>
+
+<ParamField body="logging" type="core.logging.LogConfig | core.logging.Logger">
+  Configure request/response logging. Accepts either a structured `LogConfig` object or a custom `Logger` instance. Logging is silent by default.
+</ParamField>
+
+<ParamField body="auth" type="AuthOption">
+  Advanced authentication override. Pass `false` to disable authentication entirely, a function returning auth headers, a custom `AuthProvider` instance, or a `BearerAuthProvider.AuthOptions` object. In most cases you should use `token` instead.
+</ParamField>
+
+## Namespace properties
+
+Once constructed, the client exposes four lazily-initialized namespace properties. Each namespace is its own typed client class and shares the authentication and transport configuration you set on the root client.
+
+| Property | Type | Description |
+|---|---|---|
+| `client.personas` | `PersonasClient` | Create, update, preview, and list personas. |
+| `client.runs` | `RunsClient` | Start runs, poll for completion, and retrieve results. |
+| `client.templates` | `TemplatesClient` | Browse the curated template library. |
+| `client.meta` | `MetaClient` | Server health and metadata endpoints. |
+
+## Examples
+
+### Basic initialization
+
+```typescript
+import { PrimitivelabsApiClient } from '@primitivelabs/sapien';
+
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+```
+
+### Custom timeout
+
+```typescript
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+  timeoutInSeconds: 120, // 2-minute default for long-running operations
+});
+```
+
+### Custom base URL for local development
+
+```typescript
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+  baseUrl: 'http://localhost:3000',
+});
+```
+
+### Disable automatic retries
+
+```typescript
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+  maxRetries: 0,
+});
+```
+
+## Passthrough requests
+
+If you need to call an endpoint not yet surfaced in the SDK, use `client.fetch()`. It applies the same authentication, retry, logging, and timeout configuration as all other methods, while giving you direct access to the raw `Request`/`Response` interface.
+
+```typescript
+// Relative paths are resolved against the configured base URL.
+const response = await client.fetch('/some/new/endpoint', {
+  method: 'POST',
+  body: JSON.stringify({ key: 'value' }),
+  headers: { 'Content-Type': 'application/json' },
+});
+
+const data = await response.json();
+```
+
+**Signature:**
+
+```typescript
+client.fetch(
+  input: Request | string | URL,
+  init?: RequestInit,
+  requestOptions?: core.PassthroughRequest.RequestOptions,
+): Promise<Response>
+```
+
+Per-request overrides (timeout, retries, headers, abort signal) can be passed through the third `requestOptions` argument, identical to how they work on typed SDK methods.

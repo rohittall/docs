@@ -1,0 +1,23 @@
+---
+title: "Create a Sapien Persona from Text, Axes, or a Clone"
+sidebarTitle: "Create Persona"
+description: "Compile a persona from plain text, behavioral axes, or a persona clone — then preview, nudge, and save it before running simulations."
+---
+
+Every Sapien simulation starts with a persona — a behavioral model that drives how the simulated user thinks, decides, and navigates. Rather than manually tweaking trait sliders, you describe a real person in plain language and Sapien compiles that description into a 16-dimension behavioral model. This guide walks you through the full authoring lifecycle: choosing a source, creating a draft, previewing its behavior, refining it with a nudge, and finally saving it to make it runnable.
+
+## Prerequisites
+
+Install the SDK and initialize a client before starting:
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  apiKey: process.env.SAPIEN_API_KEY,
+});
+```
+
+<Note>
+  Drafts expire after a TTL if not saved. Call `saveAPersonaDraft` before the session ends to lock in a stable, runnable persona. The save call is content-hash deduplicated: if you save an identical persona twice, Sapien returns the existing saved persona (HTTP 200) rather than creating a duplicate.
+</Note>

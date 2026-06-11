@@ -1,0 +1,64 @@
+---
+title: "Authenticating All Requests to the Sapien REST API"
+sidebarTitle: "Authentication"
+description: "Learn how to pass Bearer tokens to the Sapien API, handle 401 and 403 auth errors, and keep your credentials safe in environment variables."
+---
+
+Every request to the Sapien API must be authenticated. The API uses Bearer token authentication: you include a secret token in the `Authorization` header of every HTTP request, and the API validates it before processing anything. There are no cookies, no sessions, and no API-key query parameters — the header is the only accepted mechanism.
+
+## Sending your token
+
+Add the following header to every request:
+
+```
+Authorization: Bearer <your_token>
+```
+
+Replace `<your_token>` with the token issued to your account. The token is case-sensitive and must be the full value with no extra whitespace.
+
+<CodeGroup>
+```bash curl
+curl https://api.sapien.dev/personas \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+```
+</CodeGroup>
+
+## Error responses
+
+| Status | Meaning |
+|--------|---------|
+| `401 Unauthorized` | The `Authorization` header is missing, malformed, or the token is invalid or expired. Check that you are sending the header and that the token value is correct. |
+| `403 Forbidden` | The token is valid and recognized, but it does not have permission to perform the requested operation. Contact your account administrator to review your token's scope. |
+
+A `401` response body looks like:
+
+```json
+{
+  "error": "unauthorized",
+  "message": "Missing or invalid Authorization header."
+}
+```
+
+A `403` response body looks like:
+
+```json
+{
+  "error": "forbidden",
+  "message": "Your token does not have permission to perform this action."
+}
+```
+
+## Keeping tokens secure
+
+- **Never hard-code tokens** in source files, configuration files, or commit them to version control.
+- Store tokens in environment variables (e.g. `SAPIEN_API_TOKEN`) and read them at runtime.
+- Rotate tokens promptly if you suspect they have been leaked.
+- Use different tokens for development and production environments so you can revoke one without affecting the other.

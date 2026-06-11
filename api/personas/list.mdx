@@ -1,0 +1,141 @@
+---
+title: "GET /personas — List and Filter Your Sapien Personas"
+sidebarTitle: "List Personas"
+description: "Retrieve saved, seed, draft, or all personas visible to your token. Use the kind query parameter to narrow results to exactly the set you need."
+---
+
+The list endpoint returns every persona your token can discover, organized by kind. By default it returns only your own saved personas — the ones you have compiled, reviewed, and promoted from draft. Pass a different `kind` value to explore the immutable CSI seed library, inspect in-flight drafts you haven't saved yet, or pull all three groups in a single request. Each entry in the response carries a `kind` discriminator so you can handle the different shapes in one pass.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/personas
+```
+
+## Query parameters
+
+<ParamField query="kind" type="string" default="saved">
+  Which group of personas to return. Accepted values:
+
+  - `saved` — your own saved, runnable personas (default)
+  - `seed` — the immutable CSI seed library; these are citable starting points you can clone but not run directly
+  - `draft` — your active, unsaved drafts that are still within their TTL
+  - `all` — merges all three groups into one list
+</ParamField>
+
+## Response
+
+Returns a `ListPersonasResponse` object.
+
+<ResponseField name="personas" type="PersonaListEntry[]" required>
+  Array of persona list entries. Each entry has a `kind` discriminator field (`"saved"`, `"seed"`, or `"draft"`) and a shape that differs by kind.
+
+  <Expandable title="Saved entry fields (kind: saved)">
+    <ResponseField name="id" type="string">Unique persona identifier, prefixed `persona_`.</ResponseField>
+    <ResponseField name="userId" type="string">ID of the user who owns this persona.</ResponseField>
+    <ResponseField name="name" type="string">Human-readable name assigned at save time.</ResponseField>
+    <ResponseField name="currentVersion" type="object">The latest version object, including `versionNumber`, `profile`, and `traits`.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO 8601 creation timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO 8601 last-update timestamp.</ResponseField>
+    <ResponseField name="archivedAt" type="string | null">ISO 8601 archive timestamp, or `null` if active.</ResponseField>
+  </Expandable>
+
+  <Expandable title="Seed entry fields (kind: seed)">
+    <ResponseField name="id" type="string">Seed identifier, prefixed `persona_seed_`.</ResponseField>
+    <ResponseField name="archetypeName" type="string">Display name of the CSI archetype.</ResponseField>
+    <ResponseField name="csiFactor" type="number">Consumer Sentiment Index factor for this archetype.</ResponseField>
+    <ResponseField name="description" type="string">Short description of the archetype.</ResponseField>
+    <ResponseField name="tags" type="string[]">Searchable tag labels.</ResponseField>
+    <ResponseField name="profile" type="object">Seed profile with `name`, `age`, `location`, and `narrative`.</ResponseField>
+    <ResponseField name="traits" type="object">Behavioral trait map (0–100 scale per trait).</ResponseField>
+    <ResponseField name="accessibilityNeeds" type="number">Accessibility needs score (0–100).</ResponseField>
+    <ResponseField name="previews" type="BehaviorPreview[]">Sample behavior predictions attached to this seed.</ResponseField>
+    <ResponseField name="sourceCitation" type="object">Academic or research citation underpinning this seed's trait values.</ResponseField>
+  </Expandable>
+
+  <Expandable title="Draft entry fields (kind: draft)">
+    <ResponseField name="id" type="string">Draft identifier, prefixed `persona_draft_`.</ResponseField>
+    <ResponseField name="profile" type="object">Draft profile with `name`, `age`, `location`, `narrative`, `lifeStage`, `occupation`, `locale`, and `timezoneId`.</ResponseField>
+    <ResponseField name="traits" type="object">Behavioral trait map (0–100 scale per trait).</ResponseField>
+    <ResponseField name="accessibilityNeeds" type="number">Accessibility needs score (0–100).</ResponseField>
+    <ResponseField name="previews" type="BehaviorPreview[]">Behavior predictions generated during compilation.</ResponseField>
+    <ResponseField name="groundedness" type="number">0–1 score reflecting how well the source material grounded the trait values.</ResponseField>
+    <ResponseField name="source" type="CompileSource">The original compile source (`text`, `axes`, or `clone`) used to create this draft.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Examples
+
+<CodeGroup>
+```bash curl — list saved personas (default)
+curl https://api.sapien.dev/personas \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+
+```bash curl — list seed library
+curl "https://api.sapien.dev/personas?kind=seed" \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+
+```bash curl — list all
+curl "https://api.sapien.dev/personas?kind=all" \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+
+```typescript TypeScript SDK
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({ token: process.env.SAPIEN_API_TOKEN });
+
+// Default: saved personas
+const { personas } = await client.personas.listTheCallersPersonas();
+
+// Seed library
+const { personas: seeds } = await client.personas.listTheCallersPersonas({
+  kind: "seed",
+});
+
+// All kinds at once
+const { personas: all } = await client.personas.listTheCallersPersonas({
+  kind: "all",
+});
+```
+</CodeGroup>
+
+### Example response
+
+```json
+{
+  "personas": [
+    {
+      "kind": "saved",
+      "id": "persona_01j9zxample",
+      "userId": "user_01j9zxample",
+      "name": "Cautious Millennial Shopper",
+      "currentVersion": {
+        "id": "pv_01j9zxample",
+        "personaId": "persona_01j9zxample",
+        "versionNumber": 1,
+        "profile": {
+          "age": 31,
+          "location": "Austin, TX",
+          "behavioralSummary": "Price-sensitive and research-driven before committing to a purchase.",
+          "locale": "en-US",
+          "timezoneId": "America/Chicago"
+        },
+        "traits": {
+          "riskTolerance": 28,
+          "priceSensitivity": 82,
+          "decisionSpeed": 35
+        },
+        "createdAt": "2024-11-01T12:00:00Z",
+        "createdBy": "user_01j9zxample",
+        "notes": null
+      },
+      "createdAt": "2024-11-01T12:00:00Z",
+      "updatedAt": "2024-11-01T12:00:00Z",
+      "archivedAt": null
+    }
+  ]
+}
+```

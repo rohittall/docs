@@ -1,0 +1,88 @@
+---
+title: "Sapien SDK: Persona Template Library and Lookup Methods"
+sidebarTitle: "Templates"
+description: "Browse and fetch Sapien's curated persona template library using client.templates — starting points for building your own personas."
+---
+
+Templates are curated persona archetypes maintained by the Sapien team. They represent a diverse library of behavioral profiles — common user types, decision-making styles, and demographic segments — that you can use as structured reference points or as inspiration when crafting personas from scratch.
+
+Templates themselves are **not directly runnable**. They serve as a browsable reference library. If you want to base a new persona on a template archetype through the API-first workflow, browse the equivalent **seed personas** via `client.personas.listTheCallersPersonas({ kind: "seed" })` instead. Seeds are the API-accessible counterpart to templates and can be cloned into drafts with `client.personas.createAPersona({ source: { kind: "clone", personaId } })`.
+
+The `client.templates` namespace has two methods.
+
+---
+
+## `listTheCuratedPersonaTemplates`
+
+Returns the full library of curated persona templates.
+
+```typescript
+client.templates.listTheCuratedPersonaTemplates(
+  requestOptions?: TemplatesClient.RequestOptions,
+): HttpResponsePromise<ListTemplatesResponse>
+```
+
+### Returns `ListTemplatesResponse`
+
+A list of `PersonaTemplate` objects representing the complete curated template library.
+
+### Example
+
+```typescript
+const { templates } = await client.templates.listTheCuratedPersonaTemplates();
+
+for (const template of templates) {
+  console.log(template.id, template.name);
+}
+```
+
+---
+
+## `fetchOneTemplateById`
+
+Fetches a single template by its ID.
+
+```typescript
+client.templates.fetchOneTemplateById(
+  request: GetTemplatesIdRequest,
+  requestOptions?: TemplatesClient.RequestOptions,
+): HttpResponsePromise<PersonaTemplate>
+```
+
+### Parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the template to fetch.
+</ParamField>
+
+### Returns `PersonaTemplate`
+
+The full template record including its behavioral profile, descriptive metadata, and trait specifications.
+
+### Example
+
+```typescript
+const template = await client.templates.fetchOneTemplateById({
+  id: "tpl_budget_conscious_shopper",
+});
+
+console.log(template.name);        // e.g. "Budget-Conscious Shopper"
+console.log(template.description); // behavioral summary
+```
+
+**Throws:** `NotFoundError` (404) when the template ID does not exist.
+
+---
+
+## Templates vs seeds
+
+The table below summarizes when to use each:
+
+| | Templates | Seeds |
+|---|---|---|
+| **Access method** | `client.templates` | `client.personas.listTheCallersPersonas({ kind: "seed" })` |
+| **Directly runnable** | No | No |
+| **Cloneable into a draft** | No | Yes — use `createAPersona({ source: { kind: "clone", personaId } })` |
+| **Purpose** | Browsable reference library | API-first starting points for persona creation |
+
+If your workflow starts from the dashboard UI, templates are the entry point. If you are building programmatically with the SDK, seeds are the right tool.

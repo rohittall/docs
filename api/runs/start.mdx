@@ -1,0 +1,146 @@
+---
+title: "POST /runs — Create and Launch a New Sapien Persona Run"
+sidebarTitle: "Start Run"
+description: "Launch a new persona run by supplying a persona ID, a starting URL, and a plain-English goal. Sapien queues the run and returns its ID immediately."
+---
+
+The `POST /runs` endpoint starts a new Sapien persona run. You supply the ID of a saved persona, a fully-qualified starting URL, and a plain-English goal that describes what the persona is trying to accomplish. Sapien immediately queues the run, returns its `id`, and begins execution in the background. Poll [GET /runs/\{id\}](/api/runs/get) or use [GET /runs/\{id\}/wait](/api/runs/wait) to track progress.
+
+The persona referenced by `personaId` must be a saved persona, not a draft. Drafts are personas that have not yet been finalized and cannot execute runs.
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/runs
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Request body
+
+<ParamField body="personaId" type="string" required>
+  ID of the persona that will execute this run. The persona must be saved (not a draft). Obtain saved persona IDs via `GET /personas`.
+</ParamField>
+
+<ParamField body="url" type="string" required>
+  Fully-qualified URL where the persona will start. Must use the `http` or `https` scheme (e.g. `https://shop.example.com/checkout`).
+</ParamField>
+
+<ParamField body="goal" type="string" required>
+  Plain-English description of what the persona is trying to accomplish. Phrase this the way a real user would describe their task — not as instructions to an AI. For example: `"find and buy a pair of running shoes under $120"` rather than `"navigate to the shoes category and add a product to cart"`.
+</ParamField>
+
+<ParamField body="device" type='"desktop" | "mobile" | "tablet"'>
+  Viewport class the persona should emulate. Defaults to `"desktop"`.
+</ParamField>
+
+<ParamField body="contextOverrides" type="object">
+  Optional 0–100 sliders that override the persona's compiled cognitive context for this run. Omitted axes fall back to the persona's defaults.
+
+  <Expandable title="contextOverrides fields">
+    <ParamField body="contextOverrides.emotionalState" type="number">
+      Override baseline emotional state (0 = calm/positive, 100 = frustrated/anxious). Higher values bias the persona toward impulsive choices and faster abandonment.
+    </ParamField>
+
+    <ParamField body="contextOverrides.taskMotivation" type="number">
+      Override goal commitment (0 = browsing/curious, 100 = strongly motivated). Higher values reduce abandonment on friction.
+    </ParamField>
+
+    <ParamField body="contextOverrides.timePressure" type="number">
+      Override time-pressure intensity (0 = leisurely, 100 = rushed). Higher values shorten dwell time and skip optional steps.
+    </ParamField>
+
+    <ParamField body="contextOverrides.accessibilityNeeds" type="number">
+      Override accessibility-need intensity (0 = none, 100 = significant). Higher values weight readability, keyboard navigation, and explicit affordances.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="llmOverride" type="object">
+  Admin-only per-run LLM pin. Forces every LLM call in this run to use the specified `provider` and `model`, ignoring fallback providers. Non-admin callers receive **403** if they pass this field.
+
+  <Expandable title="llmOverride fields">
+    <ParamField body="llmOverride.provider" type='"openai" | "anthropic" | "vertex" | "fireworks" | "together" | "baseten" | "bedrock" | "holo3"' required>
+      Provider ID. One of the supported LLM providers listed above.
+    </ParamField>
+
+    <ParamField body="llmOverride.model" type="string" required>
+      Provider-specific model ID, e.g. `gpt-5.4`, `claude-opus-4-7`, `accounts/fireworks/models/kimi-k2-instruct`. Forwarded verbatim to the adapter.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string" required>
+  The unique ID for the newly created run. Use this to poll for status or retrieve results.
+</ResponseField>
+
+<ResponseField name="traceId" type="string | undefined">
+  OTel trace ID for this run's execution, when tracing is enabled.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Malformed request body (e.g. missing required fields, invalid URL scheme). |
+| `403` | The persona is not accessible to your account, or you passed `llmOverride` without admin privileges. |
+| `404` | The `personaId` does not exist or belongs to another user. |
+| `422` | The persona is in draft state and cannot run, or another validation rule failed. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://api.sapien.dev/runs \
+  -H "Authorization: Bearer <your-api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "personaId": "psn_01HXshopper",
+    "url": "https://shop.example.com",
+    "goal": "Find and buy a pair of running shoes under $120",
+    "device": "desktop",
+    "contextOverrides": {
+      "taskMotivation": 80,
+      "timePressure": 40
+    }
+  }'
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const { id } = await client.runs.startANewPersonaRun({
+  personaId: "psn_01HXshopper",
+  url: "https://shop.example.com",
+  goal: "Find and buy a pair of running shoes under $120",
+  device: "desktop",
+  contextOverrides: {
+    taskMotivation: 80,
+    timePressure: 40,
+  },
+});
+
+console.log("Run started:", id);
+```
+
+</CodeGroup>
+
+## Response example
+
+```json
+{
+  "id": "run_01HX4ABCDEF",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```

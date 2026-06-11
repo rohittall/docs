@@ -1,0 +1,182 @@
+---
+title: "GET /runs/{id}/artifacts — Session Artifact Inventory"
+sidebarTitle: "Run Artifacts"
+description: "Retrieve all captured session artifacts — video, HAR, trace, screenshots, DOM snapshots, and a11y trees — each with a 1-hour presigned URL."
+---
+
+The `GET /runs/{id}/artifacts` endpoint returns the complete artifact inventory for a completed run. When artifacts are available, every entry in the response carries a 1-hour presigned URL pointing to the raw file in Sapien's artifact store, giving you direct access to download or stream each asset without additional authentication. Per-step buckets (screenshots, annotated screenshots, DOM snapshots, and accessibility trees) are sorted in ascending step order.
+
+The response is **discriminated by the `available` field**. When `available` is `false`, the run predates the artifact inventory system and the individual files cannot be enumerated (the `unavailableReason` will be `"legacy_manifest"`). When `available` is `true`, every artifact field that was captured during the run will be present; fields for artifacts that were not recorded will be absent or null.
+
+Presigned URLs expire one hour after the response is returned. Re-read the endpoint after `expiresAt` to obtain fresh URLs — artifact files themselves are retained indefinitely.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs/{id}/artifacts
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the completed run whose artifact inventory you want to retrieve.
+</ParamField>
+
+## Response
+
+The response is discriminated by the `available` boolean:
+
+### When `available: true`
+
+<ResponseField name="available" type="true" required>
+  Indicates that the artifact inventory exists for this run.
+</ResponseField>
+
+<ResponseField name="expiresAt" type="string" required>
+  ISO 8601 timestamp after which all presigned URLs in this response have expired. Re-read the endpoint to refresh.
+</ResponseField>
+
+<ResponseField name="video" type="object | null">
+  Session video artifact, if recorded. Contains a presigned `url`, `mimeType` (`video/webm` or `video/mp4` depending on how the session was captured), `sizeBytes`, and `checksum`.
+</ResponseField>
+
+<ResponseField name="har" type="object | null">
+  HTTP Archive (HAR) file capturing all network requests made during the session, if recorded. Contains a presigned `url`.
+</ResponseField>
+
+<ResponseField name="trace" type="object | null">
+  Browser trace file for the session, if recorded. Contains a presigned `url`.
+</ResponseField>
+
+<ResponseField name="screenshots" type="object[]" required>
+  Per-step raw screenshots, sorted ascending by step number. Each entry contains a presigned `url`, `stepNumber`, and optional metadata.
+</ResponseField>
+
+<ResponseField name="screenshotsAnnotated" type="object[]" required>
+  Per-step annotated screenshots (overlaid with persona action highlights and attention heatmap data), sorted ascending by step number. Each entry contains a presigned `url` and `stepNumber`.
+</ResponseField>
+
+<ResponseField name="domHtml" type="object[]" required>
+  Per-step DOM HTML snapshots captured at each step boundary, sorted ascending by step number. Each entry contains a presigned `url` and `stepNumber`.
+</ResponseField>
+
+<ResponseField name="a11yTree" type="object[]" required>
+  Per-step accessibility trees captured at each step boundary, sorted ascending by step number. Each entry contains a presigned `url` and `stepNumber`.
+</ResponseField>
+
+<ResponseField name="other" type="object[]" required>
+  Any additional artifacts captured during the run that do not fit the above categories.
+</ResponseField>
+
+### When `available: false`
+
+<ResponseField name="available" type="false" required>
+  Indicates that the artifact inventory does not exist for this run.
+</ResponseField>
+
+<ResponseField name="unavailableReason" type='"legacy_manifest"' required>
+  Reason the inventory is unavailable. `"legacy_manifest"` means this run was sealed before the artifact inventory system was introduced.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | The run does not exist or belongs to another user. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl https://api.sapien.dev/runs/run_01HX4ABCDEF/artifacts \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const artifacts =
+  await client.runs.fetchThePerRunArtifactInventoryForACompletedRun({
+    id: "run_01HX4ABCDEF",
+  });
+
+if (artifacts.available) {
+  console.log("Video URL:", artifacts.video?.url);
+  console.log("Screenshots:", artifacts.screenshots.length);
+  console.log("URLs expire at:", artifacts.expiresAt);
+} else {
+  console.log("Unavailable:", artifacts.unavailableReason);
+}
+```
+
+</CodeGroup>
+
+## Response examples
+
+**Artifacts available:**
+
+```json
+{
+  "available": true,
+  "expiresAt": "2025-01-15T11:00:00Z",
+  "video": {
+    "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/video.webm?token=...",
+    "mimeType": "video/webm",
+    "sizeBytes": 18432000,
+    "checksum": "sha256:abc123..."
+  },
+  "har": {
+    "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/session.har?token=..."
+  },
+  "trace": null,
+  "screenshots": [
+    {
+      "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/step1.png?token=...",
+      "stepNumber": 1
+    },
+    {
+      "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/step2.png?token=...",
+      "stepNumber": 2
+    }
+  ],
+  "screenshotsAnnotated": [
+    {
+      "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/step1_annotated.png?token=...",
+      "stepNumber": 1
+    }
+  ],
+  "domHtml": [
+    {
+      "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/step1_dom.html?token=...",
+      "stepNumber": 1
+    }
+  ],
+  "a11yTree": [
+    {
+      "url": "https://storage.example.com/presigned/run_01HX4ABCDEF/step1_a11y.json?token=...",
+      "stepNumber": 1
+    }
+  ],
+  "other": []
+}
+```
+
+**Legacy run — inventory unavailable:**
+
+```json
+{
+  "available": false,
+  "unavailableReason": "legacy_manifest"
+}
+```

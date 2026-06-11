@@ -1,0 +1,92 @@
+---
+title: "Run Your First Sapien Browser Simulation in Minutes"
+sidebarTitle: "Quickstart"
+description: "Install the SDK, compile a persona from plain text, launch a browser simulation, and retrieve the per-step reasoning trace — all in under five minutes."
+---
+
+The fastest way to drive Sapien is through our **MCP server**. Connect it to any MCP-compatible client (Claude Code, Cursor, Claude Desktop, etc.) and you can compile personas, launch browser simulations, and inspect trajectories using natural language — no SDK install, no API token to manage.
+
+<Note>
+  The Sapien MCP server uses **OAuth 2.0**. Your client will open a browser the first time you connect and prompt you to sign in to Primitive Labs. No API token required.
+</Note>
+
+## Server endpoint
+
+```text
+https://api.primitivelabs.ai/mcp
+```
+
+## Connect your client
+
+<Tabs>
+  <Tab title="Claude Code">
+    Add the Sapien MCP server with a single command:
+
+    ```bash
+    claude mcp add --transport http sapien https://api.primitivelabs.ai/mcp
+    ```
+
+    On first use, Claude Code will open your browser to complete the OAuth 2.0 sign-in. Once authorized, the Sapien tools are available in any session.
+
+    Verify the connection:
+
+    ```bash
+    claude mcp list
+    ```
+  </Tab>
+  <Tab title="Cursor">
+    Add the server to your Cursor MCP config (`~/.cursor/mcp.json` for global, or `.cursor/mcp.json` in your project):
+
+    ```json
+    {
+      "mcpServers": {
+        "sapien": {
+          "url": "https://api.primitivelabs.ai/mcp"
+        }
+      }
+    }
+    ```
+
+    Restart Cursor, then open **Settings → MCP**. Click **Sign in** next to the `sapien` server to complete the OAuth 2.0 flow in your browser.
+  </Tab>
+</Tabs>
+
+## Run your first simulation
+
+With the MCP server connected, drive the full Sapien workflow with a single natural-language prompt:
+
+> Compile a persona named Maya — a 34-year-old freelance graphic designer in Austin who comparison-shops obsessively before spending over 80." Wait for it to finish and show me the per-step reasoning trace.
+
+Your client will call the Sapien MCP tools in sequence:
+
+1. `personas.create` — compile the persona from your description
+2. `personas.save` — promote the draft to a runnable persona
+3. `runs.start` — launch the browser simulation
+4. `runs.wait` — block until the run completes
+5. `runs.trajectory` — return per-step actions and reasoning
+
+You'll see each step streamed back in the chat, including the final trajectory.
+
+## Prefer to use the SDK?
+
+If you'd rather call Sapien from your own code, the TypeScript SDK exposes the same workflow. Start with [SDK installation](/sdk/installation) and [Authentication](/authentication) to provision an API token.
+
+## What to explore next
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Secure your API token and understand how bearer auth works across the SDK and raw HTTP.
+  </Card>
+
+  <Card title="Persona Concepts" icon="user" href="/concepts/personas">
+    Learn about trait vectors, seed personas, cloning, variants, and free-text nudges.
+  </Card>
+
+  <Card title="Artifacts & Video" icon="film" href="/concepts/artifacts">
+    Download session video, HAR files, per-step screenshots, and accessibility trees.
+  </Card>
+
+  <Card title="Analytics" icon="chart-line" href="/guides/analyze-results">
+    Interpret the synthesized analytics payload that Sapien produces for each completed run.
+  </Card>
+</CardGroup>

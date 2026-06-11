@@ -1,0 +1,166 @@
+---
+title: "Read Trajectory, Analytics, and Artifacts from a Run"
+sidebarTitle: "Analyze Results"
+description: "Access per-step trajectory, synthesized behavioral analytics, captured run artifacts, and session replay video for completed runs."
+---
+
+After a simulation run reaches a terminal state, Sapien exposes four distinct result surfaces: the per-step trajectory showing exactly how the persona reasoned and acted, synthesized analytics summarizing behavioral patterns and friction, a full artifact inventory with video, HAR, screenshots, DOM snapshots, and accessibility trees, and a direct video URL for session replay. Each surface serves a different audience — engineering, product, design, and research teams can all extract what they need without wading through raw agent logs.
+
+## Prerequisites
+
+You need a completed run id (`run_*`). Calls to the result endpoints before a run completes will either return partial data or a 404. Use `waitForRun` or check `run.status === "completed"` before reading results.
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  apiKey: process.env.SAPIEN_API_KEY,
+});
+```
+
+---
+
+## Trajectory — Per-step reasoning and actions
+
+The trajectory is the most granular result: a sequential record of every step the persona took, including its internal reasoning, the action it chose, and what it observed afterward. Use the trajectory to understand exactly where the persona hesitated, what it tried, and why it gave up or succeeded.
+
+```typescript
+const trajectoryResponse =
+  await client.runs.fetchThePerStepTrajectoryPersonaReasoningActionsForACompletedRun(
+    { id: runId }
+  );
+
+// steps is an ordered array of AgentStep records
+const { steps } = trajectoryResponse;
+
+for (const step of steps) {
+  // Each record is a typed AgentStep — see @primitivelabs/sapien for the full shape.
+  // Common fields include reasoning, action, observation, and stepNumber.
+  console.log(`Step ${(step as any).stepNumber}:`);
+  console.log("  Reasoning:", (step as any).reasoning);
+  console.log("  Action:", (step as any).action);
+  console.log("  Observation:", (step as any).observation);
+}
+```
+
+The `steps` array is ordered ascending by step number. Each element is an `AgentStep` record (typed in `@primitivelabs/sapien`) that captures the persona's behavioral reasoning — not generic agent logging. The reasoning field reflects how the persona's specific trait values shaped the decision at that moment.
+
+<Note>
+The trajectory is only available after a run completes or fails. For in-progress runs, check `run.currentStep` and `run.currentAction` on the `Run` object instead.
+</Note>
+
+---
+
+## Analytics — Synthesized behavioral analysis
+
+The analytics payload is Sapien's post-run synthesis: a structured behavioral analysis generated from the full trajectory. It covers what the persona experienced, where the product created friction, and what patterns emerged from the simulation.
+
+```typescript
+const analytics =
+  await client.runs.fetchTheFullSynthesizedAnalyticsPayloadForACompletedRun(
+    { id: runId }
+  );
+
+// The analytics payload is a rich structured object. Key sections include:
+// - sessionSummary: high-level narrative of what happened
+// - frictionPoints: specific moments where the persona struggled
+// - heuristicVerdicts: pass/fail scores on standard UX heuristics
+// - behavioralPatterns: recurring patterns observed across steps
+// - accessibilityObservations: a11y friction experienced by the persona
+// - recommendations: prioritized suggestions for improvement
+// - deepAnalysis: detailed layer-by-layer attribution
+
+console.log("Session summary:", (analytics as any).sessionSummary);
+
+const frictionPoints = (analytics as any).frictionPoints ?? [];
+for (const fp of frictionPoints) {
+  console.log(`Friction at step ${fp.stepNumber}: ${fp.description}`);
+}
+
+const recommendations = (analytics as any).recommendations ?? [];
+for (const rec of recommendations) {
+  console.log(`[${rec.priority}] ${rec.title}: ${rec.detail}`);
+}
+```
+
+<Tip>
+The analytics payload is the fastest path to actionable product insights. Start here before diving into the trajectory — `frictionPoints` and `recommendations` surface the highest-signal findings without requiring you to read every step.
+</Tip>
+
+---
+
+## Artifacts — Video, HAR, screenshots, DOM, and accessibility trees
+
+The artifact inventory lists every file captured during the session, with 1-hour presigned URLs for direct download. Artifacts are organized at both the run level (video, HAR, trace) and the per-step level (screenshots, annotated screenshots, DOM snapshots, accessibility trees).
+
+```typescript
+const artifacts =
+  await client.runs.fetchThePerRunArtifactInventoryForACompletedRun(
+    { id: runId }
+  );
+
+// The response is discriminated by `available`
+if ((artifacts as any).available === false) {
+  // Legacy archive sealed before the inventory existed
+  console.log("Unavailable:", (artifacts as any).unavailableReason);
+} else {
+  // available: true — all entries carry presigned R2 URLs valid for 1 hour
+  const inv = artifacts as any;
+
+  // Run-level artifacts
+  if (inv.video) {
+    console.log("Video URL:", inv.video.url);
+    console.log("Expires at:", inv.video.expiresAt);
+  }
+  if (inv.har) {
+    console.log("HAR URL:", inv.har.url);
+  }
+  if (inv.trace) {
+    console.log("Trace URL:", inv.trace.url);
+  }
+
+  // Per-step artifacts (arrays sorted ascending by step number)
+  for (const screenshot of inv.screenshots ?? []) {
+    console.log(`Step ${screenshot.stepNumber} screenshot:`, screenshot.url);
+  }
+  for (const dom of inv.domHtml ?? []) {
+    console.log(`Step ${dom.stepNumber} DOM snapshot:`, dom.url);
+  }
+  for (const a11y of inv.a11yTree ?? []) {
+    console.log(`Step ${a11y.stepNumber} a11y tree:`, a11y.url);
+  }
+}
+```
+
+<Warning>
+Presigned URLs expire 1 hour after the artifact response is generated. Check `expiresAt` on each entry and re-call `fetchThePerRunArtifactInventoryForACompletedRun` after expiry to get fresh URLs. Do not store the URLs long-term — store the run id and re-fetch as needed.
+</Warning>
+
+Not every artifact type is captured for every run. Check the presence of each key before accessing it — a missing key means that artifact type wasn't recorded for this session, not that it failed.
+
+---
+
+## Video — Session replay
+
+For a direct URL to the session recording without fetching the full artifact inventory, use the dedicated video endpoint:
+
+```typescript
+const videoResponse =
+  await client.runs.fetchTheSessionVideoForACompletedRun({ id: runId });
+
+if ((videoResponse as any).available === false) {
+  // Video was not recorded for this run
+  console.log("No video:", (videoResponse as any).unavailableReason);
+} else {
+  const video = videoResponse as any;
+  console.log("Video URL:", video.url);
+  console.log("Content type:", video.contentType); // "video/webm" or "video/mp4"
+  console.log("Expires at:", video.expiresAt);
+}
+```
+
+The video format depends on the browser backend used for the run: `video/webm` for standard Playwright sessions, `video/mp4` for Browserbase sessions. Signed URLs are valid for 1 hour — re-read after `expiresAt` to get a fresh URL.
+
+<Note>
+A `{ available: false, unavailableReason }` response is distinct from a 404. The former means the run exists but no video was recorded for it. A 404 means the run does not exist or belongs to another user.
+</Note>

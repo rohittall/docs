@@ -1,0 +1,55 @@
+---
+title: "Sapien: AI-Powered Behavioral Simulation for the Web"
+sidebarTitle: "Home"
+description: "Simulate psychologically realistic users on your website. Sapien compiles persona descriptions into behavioral models and runs them in real browser sessions."
+---
+
+Sapien is a behavior engine that lets you simulate how real users navigate your product. You describe a persona in plain language — demographics, motivations, behavioral tendencies — and Sapien compiles it into a psychologically grounded model that browses your site, makes decisions, and produces detailed analytics on where it succeeded, hesitated, or failed.
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Make your first API call and launch a simulation in under five minutes.
+  </Card>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Learn how to obtain and use your API credentials.
+  </Card>
+  <Card title="Personas" icon="user" href="/concepts/personas">
+    Understand how Sapien compiles human descriptions into behavioral models.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Explore every endpoint, parameter, and response schema.
+  </Card>
+</CardGroup>
+
+## How Sapien works
+
+Sapien takes your plain-language description of a user — their age, background, goals, hesitations — and compiles it into a 20-dimension behavioral trait vector. That model then drives a real browser session on your site, navigating toward a goal you define. When the run completes, you get a full record of what the persona did, why it made each decision, and where the experience created friction.
+
+<Steps>
+  <Step title="Create a persona">
+    Describe your target user in plain text, specify behavioral axes, or clone and modify an existing seed persona from the library.
+  </Step>
+  <Step title="Start a run">
+    Point the persona at a URL with a goal. Sapien launches a browser session and navigates in real time.
+  </Step>
+  <Step title="Retrieve results">
+    Fetch the step-by-step trajectory, synthesized analytics, session video, and captured artifacts.
+  </Step>
+</Steps>
+
+## Explore the docs
+
+<CardGroup cols={2}>
+  <Card title="Core Concepts" icon="book" href="/concepts/personas">
+    Learn the terminology: personas, runs, seeds, drafts, trajectories, and artifacts.
+  </Card>
+  <Card title="Guides" icon="map" href="/guides/create-persona">
+    Step-by-step walkthroughs for common workflows.
+  </Card>
+  <Card title="TypeScript SDK" icon="brackets-curly" href="/sdk/installation">
+    Install the official SDK and start calling the API in minutes.
+  </Card>
+  <Card title="Templates" icon="layer-group" href="/concepts/templates-and-seeds">
+    Use curated seed personas as starting points for your simulations.
+  </Card>
+</CardGroup>

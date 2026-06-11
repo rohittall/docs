@@ -1,0 +1,19 @@
+---
+title: "Run a Sapien Browser Simulation with a Saved Persona"
+sidebarTitle: "Run a Simulation"
+description: "Start, monitor, and cancel a Sapien browser simulation against a saved persona — including long-poll waiting and outcome inspection."
+---
+
+Once you have a saved persona, you can launch a browser simulation against any URL. Sapien spins up a real browser session, applies the persona's behavioral model, and records every action the persona takes while working toward the goal you provide. This guide covers preparing the run inputs, starting the run, waiting for completion, reading the outcome, and cancelling mid-flight if needed.
+
+## Prerequisites
+
+You need a saved persona id (`persona_*`) before starting. Drafts are not runnable. If you haven't saved a persona yet, complete the [Create a Persona](/guides/create-persona) guide first.
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  apiKey: process.env.SAPIEN_API_KEY,
+});
+```

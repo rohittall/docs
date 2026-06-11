@@ -1,0 +1,54 @@
+---
+title: "Sapien REST API Overview: Base URL, Auth, and Resources"
+sidebarTitle: "Overview"
+description: "Everything you need to start calling the Sapien API: base URL, authentication, content types, rate limits, and available resource groups."
+---
+
+The Sapien REST API gives you programmatic access to Primitive Labs' behavior engine. Every request targets a single base URL, carries a Bearer token for authentication, sends JSON, and receives JSON. The API is currently unversioned — breaking changes will be communicated with advance notice before any path or payload shape is altered.
+
+## Base URL
+
+All endpoints are served from:
+
+```
+https://api.sapien.dev
+```
+
+There is no version prefix in the path. Append resource paths directly, for example `https://api.sapien.dev/personas`.
+
+## Authentication
+
+Every request must include an `Authorization` header with a Bearer token:
+
+```
+Authorization: Bearer <your_token>
+```
+
+See the [Authentication](/api/authentication) page for full details, including how to handle `401` and `403` responses.
+
+## Request and response format
+
+- Set `Content-Type: application/json` on all requests that include a body.
+- All response bodies are JSON objects. Errors follow a consistent `{ "error": "...", "message": "..." }` envelope.
+
+## Rate limiting
+
+Standard rate limits apply. When you exceed the limit you will receive a `429 Too Many Requests` response. The response includes `Retry-After` and `X-RateLimit-*` headers to help you back off and retry gracefully.
+
+## Resource groups
+
+<CardGroup cols={3}>
+  <Card title="Personas" icon="user" href="/api/personas/list">
+    Create, retrieve, refine, preview, save, and fan out behavioral personas.
+  </Card>
+  <Card title="Runs" icon="play" href="/api/runs/start">
+    Start simulation runs against saved personas and retrieve results, trajectories, and analytics.
+  </Card>
+  <Card title="Templates" icon="file-lines" href="/api/templates/list">
+    Browse reusable scenario templates that parameterize how a run is executed.
+  </Card>
+</CardGroup>
+
+## Versioning
+
+The Sapien API is currently **unversioned**. There is no `/v1/` segment in any URL. Additive changes (new optional fields, new endpoints) are made without notice. Removing or renaming fields will be announced with a deprecation window before taking effect.

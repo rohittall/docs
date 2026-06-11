@@ -1,0 +1,170 @@
+---
+title: "GET /runs/{id}/wait — Block Until a Persona Run Completes"
+sidebarTitle: "Wait for Run"
+description: "Block server-side until a run reaches a terminal state or the timeout elapses. Re-issue the request to keep waiting past a timeout."
+---
+
+The `GET /runs/{id}/wait` endpoint blocks on the server side until the target run reaches a terminal state (completed, failed, or cancelled) or until `timeoutMs` elapses. Rather than requiring you to poll `GET /runs/{id}` in a loop, this endpoint holds the connection open server-side and returns as soon as the run finishes, making it compatible with any HTTP client — including shell scripts running `curl` in the background.
+
+When a timeout occurs before a terminal event, the response returns immediately with the current run state and `timedOut: true`. You can re-issue the same request with the same `id` to resume waiting. Per-request wait time is capped at 10 minutes regardless of the value you pass to `timeoutMs`; chain multiple calls for longer waits.
+
+This endpoint returns `404` when the run does not exist **or** belongs to another user, so no existence information is leaked.
+
+## Endpoint
+
+```
+GET https://api.sapien.dev/runs/{id}/wait
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the run to wait on.
+</ParamField>
+
+## Query parameters
+
+<ParamField query="timeoutMs" type="number">
+  Maximum wall-clock time to wait, in milliseconds. Defaults to `300000` (5 minutes). Capped at `600000` (10 minutes) per request. Re-issue the request with the same `id` to keep waiting longer.
+</ParamField>
+
+## Response
+
+The response extends the full `Run` object with one additional field:
+
+<ResponseField name="timedOut" type="boolean" required>
+  `true` when the timeout elapsed (or the client disconnected) before a terminal event arrived. When `true`, `status` and `currentStep` reflect the run's state at timeout — re-issue the request to keep waiting. `false` when the response reflects a genuine terminal state.
+</ResponseField>
+
+<ResponseField name="id" type="string" required>
+  Unique run identifier.
+</ResponseField>
+
+<ResponseField name="status" type="string" required>
+  Lifecycle state at the time the response was sent. One of `not_started`, `running`, `interrupted`, `completed`, `failed`, `cancelled`.
+</ResponseField>
+
+<ResponseField name="outcome" type="string" required>
+  Wire-level terminal outcome at response time. See [GET /runs/\{id\}](/api/runs/get) for the full list of values.
+</ResponseField>
+
+<ResponseField name="currentStep" type="number | null">
+  Step number the persona was executing when the response was sent.
+</ResponseField>
+
+<ResponseField name="headline" type="object" required>
+  Curated inline analysis. Populated after the run completes analysis. See [GET /runs/\{id\}](/api/runs/get) for field details.
+</ResponseField>
+
+All other `Run` fields are also present. See [GET /runs/\{id\}](/api/runs/get) for the complete field reference.
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `404` | The run does not exist or belongs to another user. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+# Wait up to 5 minutes for the run to complete
+curl "https://api.sapien.dev/runs/run_01HX4ABCDEF/wait?timeoutMs=300000" \
+  -H "Authorization: Bearer <your-api-key>"
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+let response = await client.runs.waitForRun({
+  id: "run_01HX4ABCDEF",
+  timeoutMs: 300000,
+});
+
+// Re-issue if we timed out before completion
+while (response.timedOut) {
+  console.log("Still running at step", response.currentStep, "— waiting more...");
+  response = await client.runs.waitForRun({
+    id: "run_01HX4ABCDEF",
+    timeoutMs: 300000,
+  });
+}
+
+console.log("Run finished:", response.status, response.outcome);
+console.log("Summary:", response.headline.summary);
+```
+
+</CodeGroup>
+
+## Response examples
+
+**Run completed within the timeout:**
+
+```json
+{
+  "id": "run_01HX4ABCDEF",
+  "timedOut": false,
+  "status": "completed",
+  "outcome": "goal_achieved",
+  "currentStep": null,
+  "currentAction": null,
+  "headline": {
+    "summary": "The persona successfully completed checkout in 14 steps.",
+    "primaryFriction": "Coupon code field was not labelled clearly.",
+    "topRecommendation": "Add a visible label to the coupon input with example format.",
+    "topFrictionPoints": [],
+    "topRecommendations": [],
+    "topSignals": [],
+    "modelDriftCount": 2,
+    "stepsToCompletion": 14,
+    "substrateClass": "react:checkout",
+    "substrateQuirks": [],
+    "failedReason": null
+  },
+  "createdAt": "2025-01-15T10:00:00Z",
+  "completedAt": "2025-01-15T10:04:51Z",
+  "cancelledAt": null,
+  "failedReason": null
+}
+```
+
+**Timeout elapsed before completion:**
+
+```json
+{
+  "id": "run_01HX4ABCDEF",
+  "timedOut": true,
+  "status": "running",
+  "outcome": "running",
+  "currentStep": 8,
+  "currentAction": "scrolling product listing to find size filter",
+  "headline": {
+    "summary": null,
+    "primaryFriction": null,
+    "topRecommendation": null,
+    "topFrictionPoints": [],
+    "topRecommendations": [],
+    "topSignals": [],
+    "modelDriftCount": 0,
+    "stepsToCompletion": null,
+    "substrateClass": null,
+    "substrateQuirks": [],
+    "failedReason": null
+  },
+  "createdAt": "2025-01-15T10:00:00Z",
+  "completedAt": null,
+  "cancelledAt": null,
+  "failedReason": null
+}
+```

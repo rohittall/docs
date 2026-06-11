@@ -1,0 +1,142 @@
+---
+title: "Persona Templates and Seeds: Curated Starting Points"
+sidebarTitle: "Templates & Seeds"
+description: "Templates and seed personas are Sapien-curated starting points for persona creation. Learn the difference and how to use each one in your workflow."
+---
+
+Sapien ships two kinds of curated starting points: **templates** and **seed personas**. Both give you a calibrated behavioral baseline to build from rather than starting with a blank description. They serve overlapping use cases through different interfaces — templates are designed for UI-first instantiation, while seeds are the foundation of the API-first compile workflow. Understanding the distinction helps you choose the right entry point for your situation.
+
+## Templates
+
+A template is a static, Sapien-curated record that describes a common user archetype. Templates carry a name, description, demographic data, and a pre-calibrated `PersonaTraits` vector. They are designed as the starting point for the visual persona builder and are browsable through the API as well.
+
+```bash
+GET /templates
+```
+
+Each template includes:
+
+| Field | Description |
+|---|---|
+| `id` | Unique template identifier. |
+| `name` | The archetype name, e.g. `"The Cautious Researcher"`. |
+| `initials` | Short string for UI avatar rendering. Never persisted. |
+| `description` | A sentence or two describing the archetype's defining behavioral characteristics. |
+| `age` | Representative age for the archetype. |
+| `location` | Representative location. |
+| `traits` | Pre-calibrated `PersonaTraits` vector (0–100 values for each dimension). |
+| `behavioralSummary` | A plain-English summary of how this persona typically behaves on websites. |
+
+<Note>
+  Templates contain a pre-set trait vector, which means the `traits` fields are filled in by Sapien's curation team rather than compiled from your own input. They are a useful reference and a fast UI entry point, but the seed + clone workflow gives you more authoring flexibility.
+</Note>
+
+## Seed Personas
+
+Seed personas (`persona_seed_*`) are Sapien-owned, immutable personas in the behavioral library. Unlike templates, seeds are full persona objects — they carry compiled trait vectors, demographic profiles, and behavioral narratives, and they participate in the same versioning system as your own saved personas.
+
+Seeds exist to give you citable, calibrated behavioral archetypes you can fork into your own drafts. Instead of describing a "budget-conscious shopper" from scratch, you clone the relevant seed and layer your own modifications on top.
+
+### Key Properties of Seeds
+
+- **Immutable** — Sapien manages seeds; you cannot edit or delete them.
+- **Not directly runnable** — You cannot start a run against `persona_seed_*` IDs. You must clone a seed into a draft first, then save the draft before running.
+- **Fully inspectable** — You can read a seed's profile, traits, and narrative to understand what it represents before cloning.
+
+## Templates vs. Seeds: The Difference
+
+| | Templates | Seed Personas |
+|---|---|---|
+| **ID prefix** | Template IDs (opaque) | `persona_seed_*` |
+| **Primary interface** | Visual persona builder UI | API compile workflow |
+| **Runnable directly?** | No — must be instantiated | No — must be cloned to a draft |
+| **Contains trait vector?** | Yes (pre-set) | Yes (compiled) |
+| **Editable by you?** | No | No |
+| **How to use** | Instantiate via UI | Clone via `source.kind = "clone"` |
+
+<Tip>
+  Think of templates as **UI shortcuts** and seeds as **API-first starting points**. They serve the same conceptual purpose — giving you a behavioral baseline — through the interface best suited to each workflow.
+</Tip>
+
+## Using Seeds in the Compile Workflow
+
+### Step 1: Browse Available Seeds
+
+Retrieve the list of seed personas with the `kind` filter:
+
+```bash
+GET /personas?kind=seed
+```
+
+This returns a list of `persona_seed_*` records. Inspect each seed's profile and `behavioralSummary` to find the archetype closest to your target user.
+
+### Step 2: Clone the Seed into a Draft
+
+Use `source.kind = "clone"` with the seed's persona ID. Optionally describe the modifications you want applied on top of the seed's baseline.
+
+```json
+{
+  "source": {
+    "kind": "clone",
+    "personaId": "persona_seed_cautious_first_time_buyer",
+    "modifications": "Make this persona more tech-savvy and comfortable with digital payments. Shift age to late 20s and location to San Francisco."
+  }
+}
+```
+
+Sapien compiles the modifications on top of the seed's calibrated trait values and returns a new `persona_draft_*`.
+
+### Step 3: Review the Draft
+
+Inspect the compiled draft — check the trait vector, read the `agentMessage`, and review the `previews` array to verify the persona behaves as expected.
+
+```bash
+GET /personas/persona_draft_xyz789
+```
+
+### Step 4: Save and Run
+
+When you're satisfied with the draft, save it to your library. The draft becomes a stable `persona_*` ID you can run against.
+
+```bash
+POST /personas/persona_draft_xyz789/save
+```
+
+Then start a run:
+
+```json
+{
+  "personaId": "persona_abc123",
+  "url": "https://your-site.com/checkout",
+  "goal": "Complete a first purchase using a debit card"
+}
+```
+
+## Why Use Seeds Instead of Starting from Scratch?
+
+Seeds offer three advantages over writing a persona description from nothing:
+
+<CardGroup cols={3}>
+  <Card title="Calibrated Baselines" icon="sliders">
+    Seed trait vectors are calibrated by Sapien's behavioral team. Cloning a seed gives you a validated starting point rather than relying entirely on the compiler's defaults for underspecified input.
+  </Card>
+  <Card title="Faster Iteration" icon="bolt">
+    Describing modifications to an existing archetype is faster and more precise than writing a full persona description. You focus on the delta, not the whole persona.
+  </Card>
+  <Card title="Citable Archetypes" icon="tag">
+    Seeds have stable IDs. You can reference `persona_seed_cautious_first_time_buyer` in documentation, test plans, and team discussions as a shared behavioral vocabulary — everyone knows what that archetype means.
+  </Card>
+</CardGroup>
+
+## Common Seed Archetypes
+
+While the seed catalog evolves over time, seeds typically cover archetypes like:
+
+- Budget-conscious shoppers with high price sensitivity and extensive comparison behavior
+- Tech-averse users who struggle with unfamiliar UI patterns
+- Impulse buyers with low deliberation time and high promotional responsiveness  
+- Accessibility-dependent users who rely on screen readers and keyboard navigation
+- Power users who move quickly, skip confirmations, and expect advanced controls
+- First-time visitors with no domain expertise and high uncertainty
+
+Browse the full current catalog by calling `GET /personas?kind=seed`.

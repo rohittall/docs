@@ -1,0 +1,110 @@
+---
+title: "POST /runs/{id}/cancel — Cancel an In-Flight Persona Run"
+sidebarTitle: "Cancel Run"
+description: "Abort an in-flight persona run by ID. Idempotent — repeat calls succeed with alreadyTerminal: true. Supply an optional reason for audit."
+---
+
+The `POST /runs/{id}/cancel` endpoint aborts an in-progress persona run immediately. When the run is active, Sapien terminates all in-flight activity and stamps `cancelledAt` on the run record. You can optionally supply a human-readable `reason` that will be stored alongside the cancellation timestamp for audit purposes.
+
+This endpoint is **idempotent**: if the run is already in a terminal state (completed, failed, or previously cancelled), the response succeeds with `alreadyTerminal: true` and the abort hook is not re-fired. This means you can safely call cancel from multiple concurrent processes without side effects.
+
+Note that `POST /runs/{id}/cancel` returns `404` when the run does not exist **or** belongs to another user — no existence information is leaked.
+
+## Endpoint
+
+```
+POST https://api.sapien.dev/runs/{id}/cancel
+```
+
+## Authentication
+
+All requests require a Bearer token in the `Authorization` header.
+
+```
+Authorization: Bearer <your-api-key>
+```
+
+## Path parameters
+
+<ParamField path="id" type="string" required>
+  The ID of the run you want to cancel.
+</ParamField>
+
+## Request body
+
+<ParamField body="reason" type="string">
+  Optional human-readable reason for cancelling. Defaults to `"cancelled by user"` when omitted. Stored in `cancellationReason` on the run row.
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="string" required>
+  The ID of the run that was cancelled (or was already terminal).
+</ResponseField>
+
+<ResponseField name="status" type="string" required>
+  Run status **after** the cancel attempt. Returns `"cancelled"` when this call (or a prior one) transitioned the run. Returns the run's pre-existing terminal status when `alreadyTerminal` is `true`. One of: `not_started`, `running`, `interrupted`, `completed`, `failed`, `cancelled`.
+</ResponseField>
+
+<ResponseField name="alreadyTerminal" type="boolean" required>
+  `true` when the run was already in a terminal state before this call. `false` when this call successfully cancelled the run. Cancel is idempotent: repeat calls return `alreadyTerminal: true` without re-firing the abort hook or rewriting the row.
+</ResponseField>
+
+## Errors
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Malformed request body. |
+| `404` | The run does not exist or belongs to another user. |
+
+## Examples
+
+<CodeGroup>
+
+```bash curl
+curl -X POST https://api.sapien.dev/runs/run_01HX4ABCDEF/cancel \
+  -H "Authorization: Bearer <your-api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"reason": "Stopping due to deployment change"}'
+```
+
+```typescript TypeScript SDK
+import { SapienClient } from "@primitivelabs/sapien";
+
+const client = new SapienClient({ apiKey: "<your-api-key>" });
+
+const result = await client.runs.cancelAnInFlightRun({
+  id: "run_01HX4ABCDEF",
+  reason: "Stopping due to deployment change",
+});
+
+if (result.alreadyTerminal) {
+  console.log("Run was already in terminal state:", result.status);
+} else {
+  console.log("Run successfully cancelled.");
+}
+```
+
+</CodeGroup>
+
+## Response examples
+
+**Successful cancellation:**
+
+```json
+{
+  "id": "run_01HX4ABCDEF",
+  "status": "cancelled",
+  "alreadyTerminal": false
+}
+```
+
+**Run was already terminal (idempotent repeat call):**
+
+```json
+{
+  "id": "run_01HX4ABCDEF",
+  "status": "completed",
+  "alreadyTerminal": true
+}
+```

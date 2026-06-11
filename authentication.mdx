@@ -1,0 +1,183 @@
+---
+title: "How to Authenticate Your Requests to the Sapien API"
+sidebarTitle: "Authentication"
+description: "Sapien uses bearer token auth. Pass your token via the TypeScript SDK or raw HTTP, handle 401 and 403 errors, and keep credentials out of source control."
+---
+
+Every request to the Sapien API must carry a valid bearer token in the `Authorization` header. There are no API keys, sessions, or cookies — authentication is stateless and token-scoped. The token identifies your account and determines which personas, runs, and artifacts you can read or write. You obtain a token from the Sapien dashboard and pass it to each request either through the TypeScript SDK's constructor options or directly in the HTTP header when making raw requests.
+
+## How bearer authentication works
+
+The Sapien API accepts tokens in the standard HTTP Authorization header format:
+
+```
+Authorization: Bearer <your-token>
+```
+
+The server validates the token on every request. There is no separate login step and no session to maintain. If the token is missing or invalid, the API returns `401 Unauthorized`. If the token is valid but lacks the scope required for the requested operation, the API returns `403 Forbidden`.
+
+## Authenticating with the TypeScript SDK
+
+Pass your token as the `token` property in the `PrimitivelabsApiClient` constructor options. The SDK's `BearerAuthProvider` automatically attaches `Authorization: Bearer <token>` to every outbound request.
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+```
+
+The `token` field accepts a plain string or a `Supplier<string>` — an async function that resolves to a string — so you can integrate with secret managers or token-rotation systems:
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+// Static token from environment variable (recommended)
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+
+// Async supplier — useful for vault-backed or rotated secrets
+const clientWithSupplier = new PrimitivelabsApiClient({
+  token: async () => {
+    const secret = await mySecretManager.getSecret("SAPIEN_API_TOKEN");
+    return secret.value;
+  },
+});
+```
+
+<Note>
+  If you construct `PrimitivelabsApiClient` without a token and the `token` field resolves to `null` or `undefined` at request time, the SDK throws a `PrimitivelabsApiError` with the message: `"Please provide 'token' when initializing the client"`. Make sure your environment variable is set before invoking any SDK method.
+</Note>
+
+## Authenticating with raw HTTP
+
+Use the same bearer token when making requests directly against the REST API. Set the base URL to `https://api.sapien.dev`.
+
+<CodeGroup>
+```bash List personas
+curl https://api.sapien.dev/personas \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+
+```bash Start a run
+curl https://api.sapien.dev/runs \
+  -X POST \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "personaId": "persona_01HX...",
+    "url": "https://your-store.example.com",
+    "goal": "Find a winter coat under $200"
+  }'
+```
+
+```bash Fetch a trajectory
+curl https://api.sapien.dev/runs/run_01HX.../trajectory \
+  -H "Authorization: Bearer $SAPIEN_API_TOKEN"
+```
+</CodeGroup>
+
+## Error responses
+
+The API returns standard HTTP status codes for authentication and authorization failures.
+
+### 401 Unauthorized
+
+Your request did not include a valid token. This happens when:
+
+- The `Authorization` header is missing entirely.
+- The header is present but malformed (e.g., `Bearer` prefix is missing).
+- The token has been revoked or expired.
+
+```json
+{
+  "error": "Unauthorized",
+  "message": "Missing or invalid bearer token."
+}
+```
+
+### 403 Forbidden
+
+Your token is valid and recognized, but it does not have the required scope for the requested operation. Contact your account administrator to review token permissions.
+
+```json
+{
+  "error": "Forbidden",
+  "message": "Token does not have permission to perform this action."
+}
+```
+
+<Warning>
+  A `403` response does not mean the resource doesn't exist — it means your token lacks the scope to access it. Do not confuse `403` with `404`. Certain endpoints return `404` deliberately (instead of `403`) to avoid leaking the existence of resources that belong to other accounts.
+</Warning>
+
+## Keeping tokens secure
+
+Bearer tokens grant full API access under your account. Treat them with the same care as passwords.
+
+<CardGroup cols={2}>
+  <Card title="Use environment variables" icon="terminal">
+    Always load tokens from environment variables at runtime. Never hardcode a token in your source files.
+
+    ```bash
+    export SAPIEN_API_TOKEN="your-token-here"
+    ```
+  </Card>
+  <Card title="Keep tokens out of git" icon="code-branch">
+    Add `.env` files to `.gitignore`. Audit your repository history if you suspect a token was ever committed — revoke and rotate it immediately.
+
+    ```gitignore .gitignore
+    .env
+    .env.local
+    .env.*.local
+    ```
+  </Card>
+</CardGroup>
+
+<Warning>
+  Never commit a token to source control. If a token is exposed in a public or private repository, revoke it immediately from the Sapien dashboard and generate a replacement. Tokens cannot be "un-exposed" once they appear in git history.
+</Warning>
+
+### Recommended pattern for Node.js projects
+
+Load environment variables from a `.env` file locally (using a library like `dotenv`) and inject them as true environment variables in CI/CD and production. This keeps the same `process.env.SAPIEN_API_TOKEN` call path working everywhere:
+
+```typescript
+// At the top of your entry point, before any SDK calls:
+import "dotenv/config";
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+const client = new PrimitivelabsApiClient({
+  token: process.env.SAPIEN_API_TOKEN,
+});
+```
+
+```bash .env  (never commit this file)
+SAPIEN_API_TOKEN=your-token-here
+```
+
+## Advanced auth options
+
+The `PrimitivelabsApiClient` constructor's `auth` option lets you bypass the default `BearerAuthProvider` entirely when you need direct control over auth headers.
+
+```typescript
+import { PrimitivelabsApiClient } from "@primitivelabs/sapien";
+
+// Pass a raw auth-header function
+const client = new PrimitivelabsApiClient({
+  auth: async () => ({
+    headers: { Authorization: `Bearer ${await getTokenFromVault()}` },
+  }),
+});
+
+// Disable auth entirely (e.g., for local development with a proxy)
+const unauthenticatedClient = new PrimitivelabsApiClient({
+  auth: false,
+});
+```
+
+<Note>
+  Passing `auth: false` disables all authentication. No `Authorization` header will be sent. Only use this when requests are proxied through a layer that adds credentials, or when testing against a local stub server.
+</Note>
